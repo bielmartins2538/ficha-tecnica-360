@@ -314,17 +314,20 @@
 
   /* ---------- Planos: estrutura pronta, valores a definir ----------
    * Para publicar os preços, preencha "preco" e "periodo" abaixo. Enquanto forem null, aparece "A definir". */
+  /* Valores provisórios (referência de mercado). Para mudar, edite só esta lista. */
   const PLANOS = [
-    { nome: 'Para começar', preco: null, periodo: null, destaque: false, itens: ['Fichas técnicas com custo, CMV e margem', 'Salão e delivery', 'Preço sugerido', 'Exemplos do seu segmento'] },
-    { nome: 'Completo', preco: null, periodo: null, destaque: true, itens: ['Tudo do plano inicial', 'Compras, cotações, lista de compras e alertas de preço', 'Combos e cardápio com fotos', 'Relatórios para imprimir ou salvar em PDF'] },
-    { nome: 'Para redes', preco: null, periodo: null, destaque: false, itens: ['Tudo do plano Completo', 'Mais de uma unidade', 'Usuários da equipe', 'Atendimento dedicado'] }
+    { id: 'gratis', nome: 'Gratuito', preco: 0, periodo: 'sem prazo para acabar · sem cartão', itens: ['Até 5 fichas técnicas', 'Custo, CMV e margem no salão e no delivery', 'Teste de rendimento e preço sugerido', 'Exemplos prontos do seu tipo de cozinha'], botao: 'Criar conta grátis', link: 'conta.html#criar' },
+    { id: 'mensal', nome: 'Mensal', preco: 19.9, periodo: 'por mês · sem fidelidade', itens: ['Tudo do Gratuito, sem limite de fichas', 'Combos e cardápio com fotos', 'Compras, cotações e lista de compras', 'Relatórios para imprimir ou salvar em PDF', 'Salvo na nuvem, em qualquer aparelho'] },
+    { id: 'anual', nome: 'Anual', preco: 179.9, periodo: 'por ano · sai R$ 14,99 por mês', itens: ['Tudo do Mensal', 'Três meses de economia em relação ao mensal'], destaque: 'Mais econômico' },
+    { id: 'vitalicio', nome: 'Vitalício', preco: 199.9, periodo: 'pagamento único · sem mensalidade', itens: ['Tudo do Mensal', 'Paga uma vez e usa enquanto o serviço existir', 'Atualizações incluídas'] }
   ];
   $('#planosGrid').innerHTML = PLANOS.map(p => `
     <article class="card plano ${p.destaque ? 'destaque' : ''}">
-      ${p.destaque ? '<span class="selo selo-ouro" style="align-self:flex-start">Mais completo</span>' : ''}
+      ${p.destaque ? `<span class="selo selo-ouro" style="align-self:flex-start">${esc(p.destaque)}</span>` : ''}
       <h3>${esc(p.nome)}</h3>
-      <div class="preco">${p.preco != null ? fmt.brl(p.preco) : 'A definir'}<small>${p.periodo ? esc(p.periodo) : 'valor ainda não definido'}</small></div>
+      <div class="preco">${p.preco ? fmt.brl(p.preco) : 'Grátis'}<small>${esc(p.periodo)}</small></div>
       <ul>${p.itens.map(i => `<li>${esc(i)}</li>`).join('')}</ul>
-      <a class="btn ${p.destaque ? 'btn-primario' : 'btn-claro'}" href="app.html">Testar o protótipo</a>
+      ${p.link ? `<a class="btn btn-claro" href="${p.link}">${esc(p.botao)}</a>`
+        : `<a class="btn ${p.destaque ? 'btn-ouro' : 'btn-primario'}" href="conta.html#criar" data-whats="Olá! Quero assinar o plano ${esc(p.nome)} do Ficha Técnica 360 (${fmt.brl(p.preco)}).">Assinar pelo WhatsApp</a>`}
     </article>`).join('');
 })();

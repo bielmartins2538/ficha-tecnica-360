@@ -23,9 +23,15 @@
   }
   const dias = n => `${n} ${Math.abs(n) === 1 ? 'dia' : 'dias'}`;
 
+  /* Planos do site (valores provisórios). meses = quanto o vencimento avança a cada pagamento; 0 = sem vencimento */
+  const PLANOS = [['Grátis (teste)', null, 0], ['Mensal', 19.9, 1], ['Anual', 179.9, 12], ['Vitalício', 199.9, 0]];
+  const planoDe = nome => PLANOS.find(p => p[0].toLowerCase() === String(nome || '').toLowerCase());
+  const vitalicio = c => /vital/i.test(c.plano || '');
+
   function status(c) {
     if (c.bloqueado) return { id: 'bloqueado', rot: 'Bloqueado', cls: 'selo-ruim' };
     if (c.cancelado) return { id: 'cancelado', rot: 'Cancelado', cls: 'selo-nv' };
+    if (vitalicio(c)) return c.ultimo_pagamento ? { id: 'emdia', rot: 'Vitalício pago', cls: 'selo-ok' } : { id: 'sem', rot: 'Vitalício a pagar', cls: 'selo-atencao' };
     if (!c.vence_em) return { id: 'sem', rot: 'Sem cobrança', cls: 'selo-azul' };
     const d = diasAte(c.vence_em);
     if (d < 0) return { id: 'atrasado', rot: `Atrasado ${dias(-d)}`, cls: 'selo-ruim', d };
@@ -194,7 +200,7 @@
       : `Olá! Aqui é do Ficha Técnica 360. Passando para lembrar que a mensalidade${c.valor != null ? ' de ' + brl(c.valor) : ''} vence em ${dataBR(c.vence_em)}.`) : '';
     el.innerHTML = `
       <form class="adm-form" id="fAss">
-        <label class="campo"><span>Plano</span><input class="input" name="plano" value="${esc(c.plano)}" maxlength="60"></label>
+        <label class="campo"><span>Plano</span><input class="input" name="plano" list="listaPlanos" value="${esc(c.plano)}" maxlength="60"><datalist id="listaPlanos">${PLANOS.map(p => `<option value="${esc(p[0])}">`).join('')}</datalist></label>
         <label class="campo"><span>Valor mensal (R$)</span><input class="input" name="valor" inputmode="decimal" value="${c.valor != null ? (+c.valor).toFixed(2).replace('.', ',') : ''}" placeholder="0,00"></label>
         <label class="campo"><span>Próximo vencimento</span><input class="input" type="date" name="vence" value="${c.vence_em || ''}"></label>
         <label class="campo"><span>WhatsApp do cliente</span><input class="input" name="telefone" inputmode="tel" value="${esc(c.telefone || '')}" placeholder="(16) 99999-9999"></label>
@@ -208,13 +214,14 @@
           <label class="campo"><span>Valor (R$)</span><input class="input" name="valor" inputmode="decimal" required value="${c.valor != null ? (+c.valor).toFixed(2).replace('.', ',') : ''}"></label>
           <label class="campo"><span>Data do pagamento</span><input class="input" type="date" name="data" required value="${hojeISO()}"></label>
           <label class="campo"><span>Forma</span><select class="input" name="forma"><option>Pix</option><option>Dinheiro</option><option>Cartão</option><option>Boleto</option><option>Transferência</option><option>Outro</option></select></label>
-          <label class="campo"><span>Meses pagos</span><input class="input" type="number" name="meses" min="0" max="24" value="1"></label>
+          <label class="campo"><span>Meses pagos</span><input class="input" type="number" name="meses" min="0" max="24" value="${planoDe(c.plano) ? planoDe(c.plano)[2] : 1}"></label>
           <label class="campo todo"><span>Referência (opcional)</span><input class="input" name="ref" maxlength="120" placeholder="Ex.: dezembro/2026"></label>
           <div class="todo"><button class="btn btn-ouro btn-sm" type="submit">Registrar pagamento</button> <span class="tiny muted">O vencimento avança pelos meses pagos.</span></div>
         </form>
       </div>
       <div class="adm-secao"><h3>Pagamentos</h3><div id="pags"><p class="muted">Carregando…</p></div></div>`;
     const num = v => { const t = String(v || '').trim(); if (!t) return null; const n = +t.replace(/\./g, '').replace(',', '.'); return isFinite(n) ? n : NaN; };
+    $('#fAss', el).plano.addEventListener('change', e => { const p = planoDe(e.target.value); if (p) { const f = e.target.form; f.valor.value = p[1] != null ? p[1].toFixed(2).replace('.', ',') : ''; if (!p[2]) f.vence.value = ''; } });
     $('#fAss', el).onsubmit = e => {
       e.preventDefault(); const f = e.target; const valor = num(f.valor.value);
       if (Number.isNaN(valor) || valor < 0) { toast('Confira o valor mensal.', true); return; }
