@@ -6,7 +6,7 @@ Leva uns 15 minutos para ligar.
 ## 1. Criar o projeto
 1. Entre em https://supabase.com e crie uma conta grátis (pode usar o login do GitHub).
 2. **New project**. Nome: `ficha-tecnica-360`. Crie uma senha forte para o banco e guarde (você não vai precisar dela no site).
-3. **Region: South America (São Paulo)**. Plano: **Free**.
+3. Region: o projeto atual foi criado nos EUA (Ohio). Plano: **Free**.
 
 ## 2. Criar a tabela e as regras de segurança
 1. No menu da esquerda, **SQL Editor › New query**.

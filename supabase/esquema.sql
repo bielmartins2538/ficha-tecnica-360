@@ -25,7 +25,10 @@ create policy "alterar o proprio negocio" on public.negocios
 create policy "apagar o proprio negocio" on public.negocios
   for delete to authenticated using ((select auth.uid()) = user_id);
 
+grant usage on schema public to anon, authenticated;
 revoke all on public.negocios from anon;
+-- leitura para anon só para a Data API enxergar a tabela: sem regra para anon, ela não devolve nenhuma linha
+grant select on public.negocios to anon;
 grant select, insert, update, delete on public.negocios to authenticated;
 
 -- Direito de exclusão (LGPD): a própria pessoa apaga a conta e os dados pelo app.
@@ -46,3 +49,5 @@ $$;
 
 revoke all on function public.apagar_minha_conta() from public, anon;
 grant execute on function public.apagar_minha_conta() to authenticated;
+
+notify pgrst, 'reload schema';

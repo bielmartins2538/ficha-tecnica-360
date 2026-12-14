@@ -5,6 +5,6 @@
  */
 window.FT = window.FT || {};
 FT.NUVEM_CONFIG = {
-  url: '',
-  chave: ''
+  url: 'https://mcpdhiulbminfylyyutk.supabase.co',
+  chave: 'sb_publishable_p8qVVGkykLj0-jb9IUQdlQ_Sh_yLft_'
 };
