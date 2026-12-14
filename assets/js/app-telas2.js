@@ -96,12 +96,12 @@
   telas.compras = (params) => {
     const S = store.get();
     const aba = params[0] || 'registrar';
-    const abas = [['registrar', 'Registrar compra'], ['insumos', 'Insumos'], ['fornecedores', 'Fornecedores'], ['historico', 'Histórico de preços']];
+    const abas = [['registrar', 'Registrar compra'], ['lista', 'Lista de compras'], ['cotacao', 'Cotação'], ['insumos', 'Insumos'], ['fornecedores', 'Fornecedores'], ['historico', 'Histórico de preços']];
     const al = store.alertas();
     let corpo = '';
     if (aba === 'registrar') {
       corpo = `<div class="grade g-21">
-        <section class="card"><div class="card-titulo"><h2>Nova compra ou cotação</h2></div>
+        <section class="card"><div class="card-titulo"><h2>Registrar compra</h2><a class="btn btn-fantasma btn-sm" href="#/compras/cotacao">Só cotou? Registre em Cotação</a></div>
           ${!S.insumos.length ? '<p class="muted">Cadastre um insumo primeiro.</p>' : ''}
           <form id="fCompra" class="campos" novalidate>
             <div class="campo"><label for="cData">Data</label><input class="input" type="date" id="cData" value="${hoje()}" max="${hoje()}"></div>
@@ -122,6 +122,8 @@
       </div>
       <div id="impacto"></div>`;
     }
+    if (aba === 'lista') corpo = htmlLista(S);
+    if (aba === 'cotacao') corpo = htmlCotacao(S);
     if (aba === 'insumos') {
       corpo = `<div class="ferramentas"><button class="btn btn-primario btn-sm" id="novoInsumo">+ Novo insumo</button><span class="small muted">O preço de cada insumo é o da compra mais recente.</span></div>
         <section class="card" style="padding:.6rem"><div class="tabela-wrap"><table class="tabela num"><thead><tr><th>Insumo</th><th>Categoria</th><th class="dir">Preço atual</th><th class="dir">Última variação</th><th>TACO</th><th class="dir">Fichas</th><th></th></tr></thead><tbody>
@@ -182,6 +184,8 @@
             }
           }
         });
+        if (aba === 'lista') montarLista(el);
+        if (aba === 'cotacao') montarCotacao(el);
         if (aba === 'historico' && $('#gHist', el)) {
           linhaPreco($('#gHist', el), insumoHist ? store.historico(insumoHist) : []);
           $('#hIns', el).onchange = e => { insumoHist = e.target.value; A.render(); };
@@ -215,6 +219,179 @@
       }
     };
   };
+
+  /* =================== LISTA DE COMPRAS E COTAÇÃO =================== */
+  const qtdTxt = (v, u) => u === 'un' ? fmt.num(Math.ceil(v - 1e-9), 0) + ' un' : fmt.num(Math.ceil(v * 100 - 1e-9) / 100, 2) + ' ' + u;
+  const ordenar = l => l.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  function linkWhats(tel, msg) {
+    let d = String(tel || '').replace(/\D/g, '');
+    if (d.length < 10) return null;
+    if (d.length <= 11) d = '55' + d;
+    return 'https://wa.me/' + d + '?text=' + encodeURIComponent(msg);
+  }
+  async function copiar(txt) {
+    try { await navigator.clipboard.writeText(txt); }
+    catch (e) { const t = document.createElement('textarea'); t.value = txt; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+    toast('Texto copiado. Cole no WhatsApp ou no e-mail do fornecedor.');
+  }
+  function mensagem(fo, itens, tipo) {
+    return `Olá${fo ? ', ' + fo.nome : ''}! ${tipo === 'cotacao' ? 'Pode me passar o preço atual destes itens?' : 'Gostaria de fazer este pedido:'}\n\n` +
+      itens.map(i => `• ${i.ins.nome}: ${qtdTxt(i.comprar, i.ins.unidade)}`).join('\n') + '\n\nObrigado!';
+  }
+  /* No celular, cada linha vira um bloco com o nome da coluna acima do valor */
+  function rotular(root) {
+    root.querySelectorAll('table.tabela-empilhada').forEach(t => { const ths = [...t.tHead.rows[0].cells].map(c => c.textContent.trim()); [...t.tBodies[0].rows].forEach(r => [...r.cells].forEach((c, i) => { c.dataset.rot = ths[i] || ''; })); });
+  }
+  const origemTxt = p => `${esc((store.fornecedor(p.fornecedorId) || {}).nome || '')} · ${p.origem} de ${fmt.data(p.data)}`;
+
+  function htmlLista(S) {
+    const p = store.planoCompras();
+    const fichas = ordenar(S.fichas);
+    if (!fichas.length) return '<section class="card vazio">Cadastre fichas técnicas para montar a lista de compras.</section>';
+    return `<div class="grade">
+      <section class="card"><div class="card-titulo"><h2>Quanto você espera vender</h2></div>
+        <div class="campos">
+          <div class="campo largo"><label for="lPer">Período</label><select class="input" id="lPer">${[['semana', 'Próximos 7 dias'], ['quinzena', 'Próximos 15 dias'], ['mes', 'Próximos 30 dias']].map(([v, n]) => `<option value="${v}" ${p.periodo === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+          <div class="campo largo"><label for="lDlv">Vendas pelo delivery</label>${grupo(campoNum('id="lDlv"', p.deliveryPct), { suf: '%' })}<span class="ajuda">Para contar as embalagens de entrega.</span></div>
+        </div>
+        <p class="small muted" style="margin:.8rem 0 .4rem">Já vem preenchido com a média de vendas do mês de cada ficha. Conte também os pratos vendidos dentro de combos.</p>
+        <div class="tabela-wrap"><table class="tabela num tabela-empilhada"><thead><tr><th>Prato</th><th class="dir">Média no mês</th><th class="dir">Porções no período</th></tr></thead><tbody>
+          ${fichas.map(f => `<tr><td>${esc(f.nome)}</td><td class="dir">${f.vendasMes ? fmt.num(f.vendasMes, 0) : '—'}</td><td class="dir" style="width:9rem">${campoNum(`data-porc="${f.id}" aria-label="Porções de ${esc(f.nome)} no período"`, store.porcoesPrevistas(f))}</td></tr>`).join('')}
+        </tbody></table></div>
+        <div class="ferramentas" style="margin-top:.6rem"><button type="button" class="btn btn-claro btn-sm" id="lMedia">Voltar para a média de vendas</button></div>
+      </section>
+      <div id="listaRes"></div>
+    </div>`;
+  }
+  function desenharLista(box) {
+    const L = store.listaCompras();
+    if (!L.itens.length) { box.innerHTML = '<section class="card vazio">Informe quantas porções espera vender para ver a lista.</section>'; return; }
+    const grupos = {};
+    L.itens.forEach(i => { const k = i.melhor ? i.melhor.fornecedorId : 'sem'; (grupos[k] = grupos[k] || []).push(i); });
+    const ordem = Object.keys(grupos).sort((a, b) => (a === 'sem') - (b === 'sem') || ((store.fornecedor(a) || {}).nome || '').localeCompare((store.fornecedor(b) || {}).nome || '', 'pt-BR'));
+    setTimeout(() => rotular(box), 0);
+    box.innerHTML = `<section class="card"><div class="card-titulo"><h2>O que comprar</h2><span class="small muted">próximos ${L.dias} dias</span></div>
+      <dl class="kpis-mini num">
+        <div><dt>Custo estimado</dt><dd>${fmt.brl(L.total)}</dd></div>
+        <div><dt>Itens a comprar</dt><dd>${L.itens.filter(i => i.comprar > 0).length} de ${L.itens.length}</dd></div>
+        <div><dt>Economia pelo melhor preço</dt><dd class="cor-ok">${fmt.brl(L.economia)}</dd></div>
+      </dl>
+      ${ordem.map(k => { const fo = store.fornecedor(k), its = grupos[k], comprar = its.filter(i => i.comprar > 0), sub = its.reduce((s, i) => s + i.custo, 0);
+        const wa = fo && comprar.length ? linkWhats(fo.telefone, mensagem(fo, comprar, 'pedido')) : null;
+        return `<div class="grupo-compra">
+        <div class="grupo-compra-topo"><div><b>${fo ? esc(fo.nome) : 'Sem fornecedor com preço registrado'}</b><span class="small muted"> · ${fmt.brl(sub)}</span></div>
+          ${comprar.length ? `<div class="ferramentas"><button type="button" class="btn btn-claro btn-sm" data-copiar="${k}">Copiar pedido</button>${wa ? `<a class="btn btn-ouro btn-sm" href="${wa}" target="_blank" rel="noopener">Enviar no WhatsApp</a>` : fo ? `<span class="tiny muted">Cadastre o WhatsApp do fornecedor para enviar direto.</span>` : ''}</div>` : ''}</div>
+        <div class="tabela-wrap"><table class="tabela num tabela-empilhada"><thead><tr><th>Insumo</th><th class="dir">Precisa</th><th class="dir">Já tem</th><th class="dir">Comprar</th><th class="dir">Preço</th><th class="dir">Custo</th></tr></thead><tbody>
+        ${its.map(i => `<tr class="${i.comprar > 0 ? '' : 'linha-ok'}"><td><b>${esc(i.ins.nome)}</b>${i.ins.tipo === 'embalagem' ? ' <span class="selo selo-azul">embalagem</span>' : ''}</td>
+          <td class="dir">${qtdTxt(i.precisa, i.ins.unidade)}</td>
+          <td class="dir" style="width:8.5rem">${grupo(campoNum(`data-est="${i.ins.id}" aria-label="Estoque de ${esc(i.ins.nome)}"`, i.estoque || null), { suf: i.ins.unidade })}</td>
+          <td class="dir"><b>${i.comprar > 0 ? qtdTxt(i.comprar, i.ins.unidade) : '<span class="cor-ok">tem o suficiente</span>'}</b></td>
+          <td class="dir">${fmt.brl(i.preco)}/${i.ins.unidade}${i.melhor ? '' : '<br><span class="tiny muted">preço atual</span>'}</td>
+          <td class="dir">${fmt.brl(i.custo)}</td></tr>`).join('')}
+        </tbody></table></div></div>`; }).join('')}
+      <details class="formulas" style="margin-top:1rem"><summary>Como a lista é calculada</summary><div class="formula" style="margin-top:.5rem"><ul>
+        <li><code>Ingrediente</code> = porções ÷ rendimento da ficha × quantidade líquida ÷ (1 − perda)</li>
+        <li><code>Embalagem</code> = porções × quantidade × parte das vendas no canal (delivery ${n2(store.planoCompras().deliveryPct)}%)</li>
+        <li><code>Comprar</code> = precisa − já tem. Itens em unidade são arredondados para cima.</li>
+        <li><code>Fornecedor sugerido</code> = o de menor preço na última compra ou cotação de cada um. Sem isso, usa o preço atual do insumo.</li>
+      </ul></div></details>
+    </section>`;
+  }
+  function montarLista(el) {
+    const box = $('#listaRes', el); if (!box) return;
+    rotular(el);
+    const p = store.planoCompras();
+    desenharLista(box);
+    const redesenhar = () => setTimeout(() => {
+      const a = document.activeElement, chave = a && a.dataset && a.dataset.est;
+      desenharLista(box);
+      if (chave) { const n = box.querySelector(`[data-est="${chave}"]`); if (n) n.focus(); }
+    }, 0);
+    el.addEventListener('change', e => {
+      const t = e.target;
+      if (t.dataset.porc) { const v = fmt.parse(t.value); if (v >= 0) p.qtd[t.dataset.porc] = v; else delete p.qtd[t.dataset.porc]; store.save(); redesenhar(); }
+      if (t.dataset.est) { const v = fmt.parse(t.value); if (v > 0) p.estoque[t.dataset.est] = v; else delete p.estoque[t.dataset.est]; store.save(); redesenhar(); }
+      if (t.id === 'lDlv') { const v = fmt.parse(t.value); p.deliveryPct = v >= 0 ? Math.min(v, 100) : 50; store.save(); redesenhar(); }
+      if (t.id === 'lPer') { p.periodo = t.value; p.qtd = {}; store.save(); A.render(); }
+    });
+    el.addEventListener('click', e => {
+      const t = e.target.closest('button'); if (!t) return;
+      if (t.id === 'lMedia') { p.qtd = {}; store.save(); A.render(); }
+      if (t.dataset.copiar) { const fo = store.fornecedor(t.dataset.copiar); const its = store.listaCompras().itens.filter(i => (i.melhor ? i.melhor.fornecedorId : 'sem') === t.dataset.copiar && i.comprar > 0); copiar(mensagem(fo, its, 'pedido')); }
+    });
+  }
+
+  function htmlCotacao(S) {
+    const ins = ordenar(S.insumos);
+    const linhas = ins.map(i => ({ i, precos: store.precosPorFornecedor(i.id) })).filter(x => x.precos.length)
+      .sort((a, b) => (b.precos.length > 1) - (a.precos.length > 1) || a.i.nome.localeCompare(b.i.nome, 'pt-BR'));
+    const delCot = p => p.origem === 'cotação' ? ` <button type="button" class="btn btn-fantasma btn-icone btn-mini" data-del-cot="${p.id}" aria-label="Excluir esta cotação">✕</button>` : '';
+    return `<div class="grade g-21">
+      <section class="card"><div class="card-titulo"><h2>Comparativo de preços</h2><span class="small muted">último preço de cada fornecedor</span></div>
+        ${linhas.length ? `<div class="tabela-wrap"><table class="tabela num tabela-empilhada"><thead><tr><th>Insumo</th><th class="dir">Preço nas fichas</th><th>Melhor oferta</th><th>Outros fornecedores</th></tr></thead><tbody>
+        ${linhas.map(({ i, precos }) => { const m = precos[0], dif = i.preco > 0 ? m.precoUnit / i.preco - 1 : null; return `<tr>
+          <td><b>${esc(i.nome)}</b></td><td class="dir">${fmt.brl(i.preco)}/${i.unidade}</td>
+          <td><b class="${dif != null && dif < -0.0001 ? 'cor-ok' : ''}">${fmt.brl(m.precoUnit)}/${i.unidade}</b>${dif != null && dif < -0.0001 ? ` <span class="selo selo-ok">${fmt.pct(-dif)} mais barato</span>` : ''}${delCot(m)}<br><span class="tiny muted">${origemTxt(m)}</span></td>
+          <td>${precos.slice(1).map(o => `<div>${fmt.brl(o.precoUnit)}/${i.unidade} <span class="cor-ruim tiny">+${fmt.pct(o.precoUnit / m.precoUnit - 1)}</span>${delCot(o)}<br><span class="tiny muted">${origemTxt(o)}</span></div>`).join('') || '<span class="tiny muted">Só um fornecedor. Peça cotação a outro.</span>'}</td></tr>`; }).join('')}
+        </tbody></table></div>` : '<p class="muted small">Registre compras ou cotações com fornecedor para comparar preços.</p>'}
+        <p class="tiny muted" style="margin:.6rem 0 0">Cotação não muda o custo das fichas. Quando comprar, registre em Registrar compra.</p>
+      </section>
+      <div class="pilha">
+        <section class="card"><div class="card-titulo"><h2>Registrar cotação</h2></div>
+          <form id="fCot" class="campos" novalidate>
+            <div class="campo largo"><label for="cData">Data</label><input class="input" type="date" id="cData" value="${hoje()}" max="${hoje()}"></div>
+            <div class="campo largo"><label for="cForn">Fornecedor</label><select class="input" id="cForn" required><option value="">Escolha…</option>${S.fornecedores.map(f => `<option value="${f.id}">${esc(f.nome)}</option>`).join('')}</select><button type="button" class="btn btn-fantasma btn-sm" id="cNovoForn">+ Fornecedor</button></div>
+            <div class="campo todo"><label for="cIns">Insumo</label><select class="input" id="cIns" required><option value="">Escolha…</option>${ins.map(i => `<option value="${i.id}">${esc(i.nome)}</option>`).join('')}</select></div>
+            <div class="campo todo"><label for="cPreco">Preço oferecido</label>${grupo(campoNum('id="cPreco"', null), { pre: 'R$', suf: 'por <span id="cUn">kg</span>' })}</div>
+            <div class="campo todo"><button class="btn btn-primario" type="submit">Registrar cotação</button></div>
+          </form>
+        </section>
+        <section class="card"><div class="card-titulo"><h2>Pedir cotação</h2></div>
+          ${S.fornecedores.length ? `<div class="campos"><div class="campo todo"><label for="pcForn">Fornecedor</label><select class="input" id="pcForn">${S.fornecedores.map(f => `<option value="${f.id}">${esc(f.nome)}</option>`).join('')}</select></div>
+          <div class="campo todo"><label for="pcMsg">Mensagem</label><textarea class="input" id="pcMsg" rows="8"></textarea><span class="ajuda" id="pcAjuda"></span></div></div>
+          <div class="ferramentas" style="margin-top:.6rem"><button type="button" class="btn btn-claro btn-sm" id="pcCopiar">Copiar mensagem</button><a class="btn btn-ouro btn-sm" id="pcWhats" target="_blank" rel="noopener" hidden>Enviar no WhatsApp</a></div>` : '<p class="muted small">Cadastre um fornecedor primeiro.</p>'}
+        </section>
+      </div>
+    </div>`;
+  }
+  function montarCotacao(el) {
+    rotular(el);
+    const form = $('#fCot', el);
+    if (form) {
+      const un = () => { const i = store.insumo($('#cIns', el).value); $('#cUn', el).textContent = i ? i.unidade : 'kg'; };
+      form.addEventListener('change', un);
+      form.addEventListener('submit', e => {
+        e.preventDefault();
+        const fornecedorId = $('#cForn', el).value, insumoId = $('#cIns', el).value, precoUnit = fmt.parse($('#cPreco', el).value);
+        if (!fornecedorId) { $('#cForn', el).focus(); toast('Escolha o fornecedor que passou o preço.', 'aviso'); return; }
+        if (!insumoId) { $('#cIns', el).focus(); toast('Escolha o insumo.', 'aviso'); return; }
+        if (!(precoUnit > 0)) { $('#cPreco', el).focus(); toast('Informe o preço oferecido.', 'aviso'); return; }
+        store.registrarCotacao({ data: $('#cData', el).value || hoje(), insumoId, fornecedorId, precoUnit });
+        toast('Cotação registrada. O custo das fichas não mudou.'); A.render();
+      });
+    }
+    const sel = $('#pcForn', el);
+    if (sel) {
+      const gerar = () => {
+        const fo = store.fornecedor(sel.value);
+        const lista = store.listaCompras().itens.filter(i => i.comprar > 0);
+        const dele = lista.filter(i => i.precos.some(p => p.fornecedorId === fo.id));
+        const itens = dele.length ? dele : lista;
+        $('#pcMsg', el).value = mensagem(fo, itens, 'cotacao');
+        $('#pcAjuda', el).textContent = itens.length ? (dele.length ? 'Itens da lista de compras que este fornecedor já vendeu ou cotou. Edite à vontade.' : 'Todos os itens da lista de compras. Edite à vontade.') : 'A lista de compras está vazia. Escreva os itens na mensagem.';
+        atualizarWa();
+      };
+      const atualizarWa = () => { const fo = store.fornecedor(sel.value), a = $('#pcWhats', el), url = fo && linkWhats(fo.telefone, $('#pcMsg', el).value); a.hidden = !url; if (url) a.href = url; };
+      sel.addEventListener('change', gerar);
+      $('#pcMsg', el).addEventListener('input', atualizarWa);
+      $('#pcCopiar', el).addEventListener('click', () => copiar($('#pcMsg', el).value));
+      gerar();
+    }
+    el.addEventListener('click', async e => {
+      const t = e.target.closest('[data-del-cot]'); if (!t) return;
+      if (await confirmar('Excluir cotação?', 'Ela sai do comparativo de preços.', 'Excluir', 'btn-perigo')) { const S = store.get(); S.cotacoes = store.cotacoes().filter(c => c.id !== t.dataset.delCot); store.save(); A.render(); }
+    });
+  }
 
   function mostrarImpacto(el, r) {
     const ins = store.insumo(r.compra.insumoId);

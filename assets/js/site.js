@@ -289,7 +289,7 @@
     const itens = [
       ['Fichas técnicas', 'Ingredientes, quantidades, unidades, rendimento, perdas e embalagens. Custo, CMV e margem aparecem enquanto você preenche.',
         `${ingLinhas}<div class="linha" style="border-top:1px solid var(--azul-200);margin-top:.3rem;padding-top:.4rem"><span>Custo da ficha</span><span>${fmt.brl(rs.cmv)}</span></div><div class="linha"><span>CMV no salão</span><span>${fmt.pct(rs.cmvPct)}</span></div>`],
-      ['Compras e fornecedores', 'Registre a nota e o preço por kg, litro ou unidade vira histórico. Se o insumo subir, você é avisado e as fichas recalculam.',
+      ['Compras e fornecedores', 'Registre a nota e o preço por kg, litro ou unidade vira histórico. Se o insumo subir, você é avisado e as fichas recalculam. Compare cotações entre fornecedores e gere a lista de compras da semana pelas fichas.',
         al ? `<div class="linha"><span>${esc(al.insumo.nome)}</span><span class="cor-ruim">▲ ${fmt.pct(al.pct)}</span></div><div class="linha"><span>${fmt.brl(al.de)} → ${fmt.brl(al.para)}</span><span>${al.fichas.length} fichas</span></div><div class="small muted">Recalculadas automaticamente</div>` : ''],
       ['Cardápio com fotos', 'Cada prato com foto, preço, custo, lucro e margem. Itens abaixo da meta ganham destaque.',
         `<div class="mini-card"><div class="foto-prato">${FT.pratos ? `<img class="pimg" src="${FT.pratos.src('temaki')}" alt="" loading="lazy">` : `<span class="emoji">${temaki.emoji}</span>`}</div><div><b class="small">${esc(temaki.nome)}</b><div class="tiny muted">Delivery · ${fmt.brl(rt.preco)} · lucro ${fmt.brl(rt.lucro)}</div><span class="selo selo-${stt.id}" style="margin-top:.25rem">${stt.icone} ${stt.rotulo} · ${fmt.pct(rt.margem)}</span></div></div>`],
@@ -311,7 +311,7 @@
    * Para publicar os preços, preencha "preco" e "periodo" abaixo. Enquanto forem null, aparece "A definir". */
   const PLANOS = [
     { nome: 'Para começar', preco: null, periodo: null, destaque: false, itens: ['Fichas técnicas com custo, CMV e margem', 'Salão e delivery', 'Preço sugerido', 'Exemplos do seu segmento'] },
-    { nome: 'Completo', preco: null, periodo: null, destaque: true, itens: ['Tudo do plano inicial', 'Compras, fornecedores e alertas de preço', 'Combos e cardápio com fotos', 'Relatórios para imprimir ou salvar em PDF'] },
+    { nome: 'Completo', preco: null, periodo: null, destaque: true, itens: ['Tudo do plano inicial', 'Compras, cotações, lista de compras e alertas de preço', 'Combos e cardápio com fotos', 'Relatórios para imprimir ou salvar em PDF'] },
     { nome: 'Para redes', preco: null, periodo: null, destaque: false, itens: ['Tudo do plano Completo', 'Mais de uma unidade', 'Usuários da equipe', 'Atendimento dedicado'] }
   ];
   $('#planosGrid').innerHTML = PLANOS.map(p => `

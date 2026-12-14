@@ -236,10 +236,17 @@
       ins.preco = hist[hist.length - 1][1];
     });
     compras.sort((a, b) => a.data.localeCompare(b.data));
+    // cotações de exemplo: o atacado (ou, para itens do atacado, uma distribuidora) ofereceu o mesmo insumo por outro preço
+    const distribuidora = { id: uid('for'), nome: 'Distribuidora Bom Preço', categoria: 'Mercearia', contato: '', telefone: '', demo: true };
+    fornecedores.push(distribuidora);
+    const cotacoes = Object.entries(kit.compras).map(([k, hist], n) => {
+      const [dias, preco, fi] = hist[hist.length - 1];
+      return { id: uid('cot'), data: diasAtras(Math.max(dias - 1, 1)), insumoId: usar(k), fornecedorId: (fi === 1 ? distribuidora : fornecedores[1]).id, precoUnit: +(preco * [0.93, 1.06, 0.96, 1.04, 0.91][n % 5]).toFixed(2), demo: true };
+    });
     const combos = kit.combos.map(c => ({ id: uid('cmb'), nome: c.nome, emoji: '🎁', precoSalao: c.precoSalao, precoDelivery: c.precoDelivery, demo: true,
       itens: c.itens.map(([idx, qtd]) => ({ fichaId: fichas[idx].id, qtd })) }));
     const despesas = DESPESAS.map(([nome, categoria, valor]) => ({ id: uid('dsp'), nome, categoria, valor, demo: true }));
-    return { insumos: lista, fichas, combos, fornecedores, compras, despesas };
+    return { insumos: lista, fichas, combos, fornecedores, compras, cotacoes, despesas };
   }
 
   FT.demo = { SEGMENTOS, KITS, CFG_PADRAO, montar, INS };

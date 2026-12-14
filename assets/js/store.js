@@ -49,11 +49,65 @@
   /* Começa do zero, mantendo configurações e segmento */
   function semDemo() {
     const cfg = Object.assign({}, S.cfg, { negocio: 'Meu negócio' });
-    S = { versao: 1, demo: false, cfg, segmentosExtra: S.segmentosExtra || [], alertasLidos: [], insumos: [], fichas: [], combos: [], fornecedores: [], compras: [], despesas: [], criadoEm: new Date().toISOString() };
+    S = { versao: 1, demo: false, cfg, segmentosExtra: S.segmentosExtra || [], alertasLidos: [], insumos: [], fichas: [], combos: [], fornecedores: [], compras: [], cotacoes: [], despesas: [], criadoEm: new Date().toISOString() };
     save();
   }
 
   const get = () => S;
+
+  /* =================== COTAÇÕES E LISTA DE COMPRAS =================== */
+  const cotacoes = () => S.cotacoes || (S.cotacoes = []);
+  /* Cotação: preço informado pelo fornecedor. Não muda o custo das fichas (só a compra muda). */
+  function registrarCotacao({ data, insumoId, fornecedorId, precoUnit }) {
+    const c = { id: uid('cot'), data, insumoId, fornecedorId, precoUnit };
+    cotacoes().push(c); save(); return c;
+  }
+  /* Último preço de cada fornecedor para um insumo, vindo de compra ou de cotação, do mais barato ao mais caro */
+  function precosPorFornecedor(insumoId) {
+    const m = {};
+    const por = (c, origem) => {
+      if (c.insumoId !== insumoId || !c.fornecedorId || !fornecedor(c.fornecedorId) || !(c.precoUnit >= 0)) return;
+      const a = m[c.fornecedorId];
+      if (!a || c.data > a.data || (c.data === a.data && origem === 'cotação')) m[c.fornecedorId] = { fornecedorId: c.fornecedorId, precoUnit: c.precoUnit, data: c.data, origem, id: c.id };
+    };
+    S.compras.forEach(c => por(c, 'compra'));
+    cotacoes().forEach(c => por(c, 'cotação'));
+    return Object.values(m).sort((a, b) => a.precoUnit - b.precoUnit);
+  }
+  const DIAS_PERIODO = { semana: 7, quinzena: 15, mes: 30 };
+  function planoCompras() {
+    if (!S.planoCompras) S.planoCompras = { periodo: 'semana', deliveryPct: 50, qtd: {}, estoque: {} };
+    return S.planoCompras;
+  }
+  /* Porções previstas no período: a que o usuário digitou ou, sem isso, a média de vendas do mês proporcional ao período */
+  function porcoesPrevistas(f) {
+    const p = planoCompras();
+    if (p.qtd[f.id] != null) return p.qtd[f.id];
+    return Math.round((f.vendasMes || 0) * (DIAS_PERIODO[p.periodo] || 7) / 30);
+  }
+  /* Lista de compras
+   * ingrediente = porções ÷ rendimento × quantidade bruta da linha (quantidade líquida ÷ (1 − perda))
+   * embalagem   = porções × quantidade × parte das vendas no canal da embalagem
+   * comprar     = necessário − estoque (nunca negativo; unidades arredondadas para cima) */
+  function listaCompras() {
+    const p = planoCompras(), dlv = Math.min(Math.max((p.deliveryPct || 0) / 100, 0), 1);
+    const nec = {};
+    S.fichas.forEach(f => {
+      const q = porcoesPrevistas(f); if (!(q > 0)) return;
+      const rend = f.rendimento > 0 ? f.rendimento : 1;
+      (f.ingredientes || []).forEach(l => { const ins = insumo(l.insumoId); if (ins) nec[ins.id] = (nec[ins.id] || 0) + calc.linha(l, ins).qBruta * q / rend; });
+      (f.embalagens || []).forEach(e => { if (!insumo(e.insumoId)) return; const parte = e.canal === 'delivery' ? dlv : e.canal === 'salao' ? 1 - dlv : 1; nec[e.insumoId] = (nec[e.insumoId] || 0) + (e.qtd || 0) * q * parte; });
+    });
+    const itens = Object.entries(nec).filter(([, v]) => v > 0).map(([id, precisa]) => {
+      const ins = insumo(id), estoque = p.estoque[id] || 0;
+      let comprar = Math.max(precisa - estoque, 0);
+      comprar = ins.unidade === 'un' ? Math.ceil(comprar - 1e-9) : Math.ceil(comprar * 100 - 1e-9) / 100;
+      const precos = precosPorFornecedor(id), melhor = precos[0] || null;
+      const preco = melhor ? melhor.precoUnit : (ins.preco || 0);
+      return { ins, precisa, estoque, comprar, melhor, precos, preco, custo: comprar * preco, economia: melhor ? comprar * Math.max((ins.preco || 0) - melhor.precoUnit, 0) : 0 };
+    }).sort((a, b) => a.ins.nome.localeCompare(b.ins.nome, 'pt-BR'));
+    return { itens, dias: DIAS_PERIODO[p.periodo] || 7, total: itens.reduce((s, i) => s + i.custo, 0), economia: itens.reduce((s, i) => s + i.economia, 0) };
+  }
   const insumo = id => S.insumos.find(x => x.id === id) || null;
   const ficha = id => S.fichas.find(x => x.id === id) || null;
   const fornecedor = id => S.fornecedores.find(x => x.id === id) || null;
@@ -190,6 +244,6 @@
   function segmentos() { return FT.demo.SEGMENTOS.concat(S ? (S.segmentosExtra || []) : []); }
   function segmentoAtual() { return segmentos().find(s => s.id === S.cfg.segmento) || segmentos()[0]; }
 
-  FT.store = { KEY, uid, load, emMemoria, save, get, iniciar, recarregarExemplos, limparTudo, semDemo, insumo, ficha, fornecedor, upsert, remove,
+  FT.store = { cotacoes, registrarCotacao, precosPorFornecedor, planoCompras, porcoesPrevistas, listaCompras, DIAS_PERIODO, KEY, uid, load, emMemoria, save, get, iniciar, recarregarExemplos, limparTudo, semDemo, insumo, ficha, fornecedor, upsert, remove,
     precoCanal, fichaCalc, status, comboCalc, historico, variacao, fichasQueUsam, alertas, registrarCompra, medias, equilibrio, segmentos, segmentoAtual };
 })();

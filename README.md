@@ -20,7 +20,7 @@ Depois abra http://localhost:5360.
 | Arquivo | O que faz |
 |---|---|
 | `index.html` | Site público: problema, demonstração interativa, recursos, como funciona, planos (sem preços), dúvidas |
-| `app.html` | App: painel, fichas, cardápio, combos, compras, despesas, nutrição, relatórios, configurações |
+| `app.html` | App: painel, fichas, cardápio, combos, compras (com lista de compras e cotação entre fornecedores), despesas, nutrição, relatórios, configurações |
 | `assets/css/base.css` | Identidade visual compartilhada (azul, branco e dourado; botões e cards arredondados) |
 | `assets/css/site.css`, `assets/css/app.css` | Estilos do site e do app (inclui impressão/PDF) |
 | `assets/js/calc.js` | **Todas as fórmulas** (custo, CMV, margem, preço sugerido, ponto de equilíbrio, nutrição) |
@@ -40,9 +40,12 @@ Depois abra http://localhost:5360.
 - Lucro = margem de contribuição − preço × despesas fixas %; Margem = lucro ÷ preço
 - Preço sugerido = (CMV + frete) ÷ (1 − impostos − taxa − despesas fixas − margem desejada), arredondado para ,90
 - Ponto de equilíbrio = despesas fixas ÷ margem de contribuição média (ponderada pelo mix salão/delivery)
+- Lista de compras: ingrediente = porções previstas ÷ rendimento × quantidade comprada da linha; embalagem = porções × quantidade × parte das vendas no canal; comprar = necessário − estoque
+- Cotação: o fornecedor sugerido é o de menor preço na última compra ou cotação de cada um. Cotação não muda o custo das fichas; só a compra registrada muda
 
 ## Limites deste protótipo
 
+- A lista de compras e a cotação não enviam nada sozinhas: o app monta a mensagem e o usuário copia ou abre o WhatsApp para enviar. Não há controle de estoque de entrada e saída.
 - Não há servidor nem contas: os dados ficam só no navegador. O botão "Criar conta" explica isso e não cria nada.
 - As fotos dos pratos são ilustrativas (de bancos de imagem livres), não de um restaurante real. A foto enviada pelo usuário sempre tem prioridade. Créditos em `creditos.html`.
 - Os planos aparecem como "A definir". Para publicar valores, preencha `PLANOS` em `assets/js/site.js`.

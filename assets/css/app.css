@@ -239,3 +239,25 @@
 /* Evita que tabelas e gráficos alarguem a página no celular */
 .conteudo > *, #tela, #tela > *, .grade > *, .editor > *, .card { min-width: 0; }
 #tela { display: grid; gap: 1.25rem; align-content: start; }
+
+/* Lista de compras e cotação */
+.pilha { display: grid; gap: 1.1rem; align-content: start; }
+.kpis-mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin: 0 0 1rem; }
+.kpis-mini > div { background: var(--azul-50); border-radius: var(--raio-sm); padding: .6rem .8rem; }
+.kpis-mini dt { font-size: .76rem; font-weight: 700; color: var(--tinta-2); }
+.kpis-mini dd { margin: .15rem 0 0; font-size: 1.15rem; font-weight: 800; color: var(--azul-950); }
+.grupo-compra { border: 1px solid var(--linha); border-radius: var(--raio-sm); padding: .7rem; margin-top: .8rem; }
+.grupo-compra-topo { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: .5rem; }
+.grupo-compra-topo .ferramentas { margin: 0; }
+.tabela tr.linha-ok td { color: var(--tinta-3); }
+.btn-mini { min-height: 26px; width: 26px; font-size: .75rem; vertical-align: middle; }
+@media (max-width: 560px) { .kpis-mini { grid-template-columns: 1fr; } }
+@media (max-width: 600px) {
+  .tabela-empilhada thead { display: none; }
+  .tabela-empilhada, .tabela-empilhada tbody { display: block; }
+  .tabela-empilhada tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem .8rem; padding: .7rem 0; border-bottom: 1px solid var(--linha); }
+  .tabela-empilhada td { border: 0 !important; padding: 0 !important; text-align: left !important; width: auto !important; }
+  .tabela-empilhada td::before { content: attr(data-rot); display: block; font-size: .7rem; font-weight: 700; color: var(--tinta-3); text-transform: uppercase; letter-spacing: .03em; }
+  .tabela-empilhada td:first-child { grid-column: 1 / -1; }
+  .tabela-empilhada td:first-child::before { display: none; }
+}
