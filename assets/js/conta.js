@@ -31,7 +31,7 @@
       <form id="f" class="campos" novalidate>${campoSenha('cSenha', 'Senha nova', true)}${campoSenha('cSenha2', 'Repita a senha nova', true).replace(`<span class="ajuda">${AJUDA_SENHA}</span>`, '')}
         <div class="campo todo"><button class="btn btn-primario" type="submit">Salvar senha nova</button></div></form><div id="msg"></div>`,
     confirmada: () => `<h1>E-mail confirmado</h1><p>Sua conta está pronta.</p><p><a class="btn btn-ouro" href="app.html">Abrir o app</a></p>`,
-    logado: () => `<h1>Você já está na sua conta</h1><p class="muted">${esc(N.usuario.email)}</p><p><a class="btn btn-ouro" href="${destino()}">${destino() === 'admin.html' ? 'Abrir a administração' : 'Abrir o app'}</a></p><p class="links-conta"><button type="button" class="btn btn-fantasma btn-sm" id="sair">Sair da conta</button></p>`,
+    logado: () => `<h1>Você já está na sua conta</h1><p class="muted">${esc(N.usuario.email)}</p><p><a class="btn btn-ouro" href="${destino()}">${destino() === 'admin.html' ? 'Abrir a administração' : 'Abrir o app'}</a></p><p class="links-conta"><button type="button" class="btn btn-claro btn-sm" id="sair">Sair e usar outra conta</button></p>`,
     desligado: () => `<h1>Contas em breve</h1><p>O cadastro de contas ainda não está ligado neste site, e nenhuma conta é criada por aqui.</p><p class="muted small">Você já pode usar o app completo. Os dados ficam salvos neste navegador.</p><p><a class="btn btn-ouro" href="app.html">Testar o app</a></p>`
   };
 
@@ -76,7 +76,8 @@
   // depois de entrar, volta para a página de onde a pessoa veio (só as páginas do próprio site)
   const destino = () => (new URLSearchParams(location.search).get('voltar') === 'admin' ? 'admin.html' : 'app.html');
   const telaDoHash = () => (location.hash.replace('#', '') || 'entrar');
-  window.addEventListener('hashchange', () => mostrar(telaDoHash()));
+  // com alguém logado, Entrar e Criar conta mostram a conta atual e o botão de sair (para não misturar contas)
+  window.addEventListener('hashchange', () => { const h = telaDoHash(); mostrar(N.usuario && ['entrar', 'criar', 'esqueci'].includes(h) ? 'logado' : h); });
   (async () => {
     if (!N.ativo) { mostrar('desligado'); return; }
     let recuperando = /type=recovery/.test(location.hash) || telaDoHash() === 'nova-senha';

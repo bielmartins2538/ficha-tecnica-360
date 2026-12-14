@@ -58,10 +58,16 @@
     if (usuario && estado === 'local') mudar('salvo');
     return usuario;
   }
+  /* Ao trocar de conta no mesmo aparelho, os dados da conta anterior saem do aparelho antes */
+  function trocarDeConta(novoId) {
+    const m = lerMarca();
+    if (m && m.uid && m.uid !== novoId) { localStorage.removeItem('ft360:v1'); gravarMarca(null); adminCache = null; }
+  }
   async function entrar(email, senha) {
     await exigir();
     const { data, error } = await sb.auth.signInWithPassword({ email: email.trim(), password: senha });
     if (error) throw traduzir(error);
+    trocarDeConta(data.user.id);
     usuario = data.user; mudar('salvo'); return usuario;
   }
   async function criarConta(email, senha) {
@@ -69,7 +75,7 @@
     const { data, error } = await sb.auth.signUp({ email: email.trim(), password: senha, options: { emailRedirectTo: base() + 'conta.html#confirmada' } });
     if (error) throw traduzir(error);
     if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) throw new Error('Já existe uma conta com este e-mail. Use Entrar ou Esqueci a senha.');
-    if (data.session) { usuario = data.user; mudar('salvo'); }
+    if (data.session) { trocarDeConta(data.user.id); usuario = data.user; mudar('salvo'); }
     return { precisaConfirmar: !data.session };
   }
   async function recuperar(email) {
@@ -146,8 +152,14 @@
     const localPendente = localDaConta && m.pendente;
     const itens = local ? [].concat(local.fichas || [], local.insumos || [], local.compras || []) : [];
     const soExemplos = itens.every(i => i && i.demo);
+    // dados que outra conta deixou neste aparelho: nunca vão para esta conta
+    const deOutraConta = !!(m && m.uid && m.uid !== usuario.id);
 
-    if (!remoto) {                                   // conta nova: sobe o que tem no aparelho
+    if (deOutraConta) {
+      if (remoto) { FT.store.substituir(remoto.dados); gravarMarca({ uid: usuario.id, em: remoto.atualizado_em, pendente: false }); mudar('salvo'); return 'baixou'; }
+      FT.store.limparTudo(); gravarMarca({ uid: usuario.id, em: null, pendente: false }); mudar('salvo'); return 'limpou';
+    }
+    if (!remoto) {                                   // conta nova: sobe o que foi feito neste aparelho antes de entrar
       if (local) { await enviar(local); mudar('salvo'); return 'enviou'; }
       mudar('salvo'); return 'igual';
     }
@@ -157,7 +169,7 @@
     if (!local || !localTemDados || (soExemplos && !localDaConta)) return usarNuvem();
     if (localDaConta && !localPendente) return mesmoInstante(m.em, remoto.atualizado_em) ? (mudar('salvo'), 'igual') : usarNuvem();
     if (localDaConta && localPendente && mesmoInstante(m.em, remoto.atualizado_em)) return usarAparelho();
-    // os dois lados têm mudanças (ou o aparelho tem dados feitos antes de entrar na conta)
+    // os dois lados têm mudanças (ou o aparelho tem dados feitos antes de entrar em qualquer conta)
     const r = await escolher({ remotoEm: remoto.atualizado_em, localDeOutraConta: !localDaConta });
     return r === 'aparelho' ? usarAparelho() : usarNuvem();
   }

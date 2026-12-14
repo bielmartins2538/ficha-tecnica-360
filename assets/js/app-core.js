@@ -141,7 +141,7 @@
   function escolherVersao({ remotoEm, localDeOutraConta }) {
     return modal({
       titulo: 'Qual versão manter?',
-      corpo: `<p>${localDeOutraConta ? 'Este aparelho tem fichas feitas antes de você entrar na conta.' : 'Você mudou dados neste aparelho sem internet, e a conta também foi alterada em outro aparelho.'}</p>
+      corpo: `<p>${localDeOutraConta ? 'Este aparelho tem fichas feitas antes de você entrar em uma conta.' : 'Você mudou dados neste aparelho sem internet, e a conta também foi alterada em outro aparelho.'}</p>
         <p>A sua conta foi alterada pela última vez em <b>${new Date(remotoEm).toLocaleString('pt-BR')}</b>.</p>
         <p class="small muted">A versão que você não escolher será substituída.</p>`,
       acoes: [{ rotulo: 'Usar a deste aparelho', classe: 'btn-claro', valor: 'aparelho' }, { rotulo: 'Usar a da conta', classe: 'btn-primario', valor: 'nuvem' }]
@@ -337,6 +337,7 @@
       const r = await Promise.race([sync, new Promise(res => setTimeout(() => { atrasou = true; res('demorou'); }, 10000))]);
       if (r === 'baixou') toast('Dados da sua conta carregados.');
       if (r === 'enviou') toast('Suas fichas foram salvas na sua conta.');
+      if (r === 'limpou') toast('Conta nova: escolha o tipo de cozinha para começar.');
       try { ehAdmin = await N.souAdmin(); } catch (e) { ehAdmin = false; }
       if (atrasou) sync.then(v => { if (v === 'baixou') { render(); toast('Dados da sua conta carregados.'); } });
     }
