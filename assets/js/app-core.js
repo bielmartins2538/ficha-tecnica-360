@@ -158,7 +158,7 @@
     return `<section class="card"><div class="card-titulo"><h2>Conta e nuvem</h2></div>
         <p class="small">Conta: <b>${esc(N.usuario.email)}</b> · <span id="nuvemStatus2">${esc(N.rotulo())}</span></p>
         <p class="tiny muted">Cada mudança é salva neste aparelho e enviada para a sua conta em poucos segundos. Se dois aparelhos mudarem ao mesmo tempo, vale a última alteração enviada.</p>
-        <div class="ferramentas">${botoesLocais}<button class="btn btn-claro btn-sm" id="sairConta">Sair da conta</button><a class="btn btn-fantasma btn-sm" href="conta.html#nova-senha">Trocar a senha</a><button class="btn btn-perigo btn-sm" id="apagarConta">Apagar minha conta e todos os dados</button></div></section>`;
+        <div class="ferramentas">${botoesLocais}<button class="btn btn-claro btn-sm" id="sairConta">Sair da conta</button>${ehAdmin ? '<a class="btn btn-ouro btn-sm" href="admin.html">Abrir a administração</a>' : ''}<a class="btn btn-fantasma btn-sm" href="conta.html#nova-senha">Trocar a senha</a><button class="btn btn-perigo btn-sm" id="apagarConta">Apagar minha conta e todos os dados</button></div></section>`;
   }
 
   function layout(atual, titulo, extraTopo = '') {
@@ -192,7 +192,7 @@
     const atual = rota().tela;
     const veu = document.createElement('div'); veu.className = 'veu';
     const f = document.createElement('div'); f.className = 'folha'; f.setAttribute('role', 'dialog'); f.setAttribute('aria-label', 'Mais telas');
-    f.innerHTML = `<ul class="menu">${MENU.map(([id, ic, nome]) => `<li><a href="#/${id}" class="${atual === id ? 'ativo' : ''}"><span class="ic">${ic}</span>${nome}</a></li>`).join('')}<li><a href="index.html"><span class="ic">↩</span>Voltar ao site</a></li></ul>`;
+    f.innerHTML = `<ul class="menu">${MENU.map(([id, ic, nome]) => `<li><a href="#/${id}" class="${atual === id ? 'ativo' : ''}"><span class="ic">${ic}</span>${nome}</a></li>`).join('')}${ehAdmin ? '<li><a href="admin.html"><span class="ic">🛡️</span>Administração</a></li>' : ''}<li><a href="index.html"><span class="ic">↩</span>Voltar ao site</a></li></ul>`;
     const fechar = () => { veu.remove(); f.remove(); };
     veu.onclick = fechar; f.onclick = e => { if (e.target.closest('a')) fechar(); };
     document.body.append(veu, f);
@@ -337,7 +337,7 @@
       const r = await Promise.race([sync, new Promise(res => setTimeout(() => { atrasou = true; res('demorou'); }, 10000))]);
       if (r === 'baixou') toast('Dados da sua conta carregados.');
       if (r === 'enviou') toast('Suas fichas foram salvas na sua conta.');
-      N.souAdmin().then(a => { ehAdmin = a; if (a) atualizarStatus(); }).catch(() => {});
+      try { ehAdmin = await N.souAdmin(); } catch (e) { ehAdmin = false; }
       if (atrasou) sync.then(v => { if (v === 'baixou') { render(); toast('Dados da sua conta carregados.'); } });
     }
     render();
