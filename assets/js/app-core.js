@@ -136,7 +136,7 @@
       <aside class="lateral" aria-label="Menu principal">
         <a class="logo" href="index.html"><span class="logo-marca"><span></span></span>Ficha Técnica <b>360</b></a>
         <nav><ul class="menu">${MENU.map(item).join('')}</ul></nav>
-        <div class="lateral-rodape">Dados salvos só neste navegador.<br><a href="index.html">Voltar ao site</a></div>
+        <div class="lateral-rodape">Dados salvos só neste navegador.<br><a href="index.html">Voltar ao site</a> · <a href="privacidade.html">Privacidade</a> · <a href="termos.html">Termos</a></div>
       </aside>
       <div class="principal">
         <header class="barra-topo">

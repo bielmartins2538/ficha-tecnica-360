@@ -10,11 +10,11 @@ body { background: #fff; }
 .topo { position: sticky; top: 0; z-index: 30; background: rgba(255,255,255,.9); backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid rgba(220,229,242,.8); }
 .topo-in { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 68px; }
 .nav { display: flex; align-items: center; gap: .25rem; }
-.nav > a { padding: .5rem .75rem; border-radius: 999px; color: var(--tinta-2); text-decoration: none; font-weight: 600; font-size: .92rem; }
+.nav > a { white-space: nowrap; padding: .5rem .75rem; border-radius: 999px; color: var(--tinta-2); text-decoration: none; font-weight: 600; font-size: .92rem; }
 .nav > a:hover { background: var(--azul-50); color: var(--azul-800); }
 .nav-ctas { display: flex; gap: .5rem; margin-left: .75rem; }
 .menu-btn { display: none; font-size: 1.2rem; }
-@media (max-width: 920px) {
+@media (max-width: 1120px) {
   .menu-btn { display: inline-flex; }
   .nav { position: absolute; top: 68px; left: 0; right: 0; background: #fff; flex-direction: column; align-items: stretch; padding: .75rem 1.25rem 1.25rem; border-bottom: 1px solid var(--linha); box-shadow: var(--sombra); display: none; }
   .nav.aberto { display: flex; }
@@ -206,3 +206,22 @@ body { background: #fff; }
 .dialogo { border: 0; border-radius: 22px; padding: 1.6rem; max-width: 440px; width: calc(100% - 2rem); box-shadow: var(--sombra-forte); }
 .dialogo::backdrop { background: rgba(6, 12, 30, .45); }
 .dialogo-acoes { display: flex; gap: .6rem; justify-content: flex-end; flex-wrap: wrap; margin-top: 1rem; }
+
+/* Contato e rodapé */
+.contato-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+.contato-card { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .4rem 1rem; padding: 1.2rem; }
+.contato-card h3 { margin: 0; font-size: 1.05rem; }
+.contato-card p { margin: .15rem 0 0; }
+.contato-card .btn { grid-column: 1 / -1; margin-top: .6rem; }
+.contato-ic { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--azul-50); font-size: 1.3rem; }
+.contato-ic-whats { background: #1F8F4E; color: #fff; }
+.contato-ic-whats svg { width: 24px; height: 24px; }
+.contato-aviso { text-align: center; margin-top: 1rem; }
+.btn svg { flex: none; }
+.rodape-txt { display: grid; gap: .6rem; max-width: 620px; }
+.rodape-links { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; }
+.whats-flutuante { position: fixed; right: 18px; bottom: 18px; z-index: 50; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: #1F8F4E; color: #fff; box-shadow: 0 8px 22px rgba(0, 0, 0, .3); transition: transform .15s; }
+.whats-flutuante:hover { transform: scale(1.06); }
+.whats-flutuante svg { width: 30px; height: 30px; }
+.whats-flutuante[hidden] { display: none; }
+@media print { .whats-flutuante { display: none; } }

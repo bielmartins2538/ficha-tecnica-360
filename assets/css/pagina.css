@@ -1,0 +1,19 @@
+/* Páginas de texto: créditos, termos e privacidade */
+body { background: var(--fundo); }
+main { max-width: 900px; margin: 0 auto; padding: 2rem 1rem 3rem; }
+.tabela-cred { width: 100%; border-collapse: collapse; background: #fff; border-radius: 14px; overflow: hidden; box-shadow: 0 6px 20px rgba(11,21,48,.08); }
+.tabela-cred th, .tabela-cred td { padding: .6rem .8rem; text-align: left; border-bottom: 1px solid var(--linha); font-size: .92rem; vertical-align: middle; }
+.tabela-cred th { background: var(--azul-900); color: #fff; font-weight: 600; }
+.tabela-cred img { border-radius: 50%; object-fit: cover; display: block; }
+.tabela-cred a { color: var(--azul-700); }
+@media (max-width: 600px) { .tabela-cred td:first-child, .tabela-cred th:first-child { display: none; } .tabela-cred td, .tabela-cred th { font-size: .82rem; padding: .5rem; } }
+  
+.texto-legal { background: #fff; border-radius: 14px; box-shadow: 0 6px 20px rgba(11,21,48,.08); padding: clamp(1.2rem, 4vw, 2.2rem); line-height: 1.65; }
+.texto-legal h2 { font-size: 1.15rem; margin: 1.6rem 0 .4rem; }
+.texto-legal h2:first-child { margin-top: 0; }
+.texto-legal ul { padding-left: 1.2rem; }
+.texto-legal li { margin: .25rem 0; }
+.atualizado { color: var(--tinta-3); font-size: .85rem; }
+.pendente { background: #FFF3D6; border-radius: 6px; padding: 0 .3rem; }
+.rodape-pagina { margin-top: 1.5rem; display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; font-size: .9rem; }
+.rodape-pagina a { color: var(--azul-700); }
