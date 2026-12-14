@@ -28,6 +28,8 @@ Depois abra http://localhost:5360.
 | `assets/js/demo.js` | Segmentos e kits de dados fictícios (sushi, pizza, lanches, marmitas, cozinha geral) |
 | `assets/js/store.js` | Armazenamento no navegador (localStorage) e regras de negócio |
 | `assets/js/pratos.js` + `assets/img/pratos/` | Fotos reais ilustrativas de cada prato (Unsplash e Wikimedia Commons, recortadas em quadrado). A foto é escolhida pelo nome do prato ou no campo "Imagem do prato" da ficha. Créditos e licenças em `creditos.html` |
+| `termos.html`, `privacidade.html`, `creditos.html` | Termos de uso, política de privacidade (LGPD) e créditos das fotos |
+| `assets/js/contato.js` | WhatsApp, e-mail e responsável: o único lugar para mudar o contato do site |
 | `assets/js/app-core.js`, `app-telas.js`, `app-telas2.js` | Navegação, componentes e telas do app |
 
 ## Fórmulas
