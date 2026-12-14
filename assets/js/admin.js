@@ -135,7 +135,7 @@
   function baixarCsv() {
     const col = ['negocio', 'email', 'telefone', 'plano', 'valor', 'vence_em', 'situacao', 'ultimo_pagamento', 'criado_em', 'ultimo_login', 'fichas', 'insumos', 'confirmado', 'bloqueado'];
     const cel = v => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-    const linhas = clientes.map(c => col.map(k => cel(k === 'situacao' ? status(c).rot : k === 'valor' && c.valor != null ? String(c.valor).replace('.', ',') : c[k])).join(';'));
+    const linhas = clientes.map(c => col.map(k => cel(k === 'situacao' ? status(c).rot : k === 'valor' && c.valor != null ? (+c.valor).toFixed(2).replace('.', ',') : c[k])).join(';'));
     baixar(`clientes-ficha-tecnica-360-${hojeISO()}.csv`, '﻿' + [col.join(';'), ...linhas].join('\n'), 'text/csv;charset=utf-8');
   }
 
@@ -195,7 +195,7 @@
     el.innerHTML = `
       <form class="adm-form" id="fAss">
         <label class="campo"><span>Plano</span><input class="input" name="plano" value="${esc(c.plano)}" maxlength="60"></label>
-        <label class="campo"><span>Valor mensal (R$)</span><input class="input" name="valor" inputmode="decimal" value="${c.valor != null ? String(c.valor).replace('.', ',') : ''}" placeholder="0,00"></label>
+        <label class="campo"><span>Valor mensal (R$)</span><input class="input" name="valor" inputmode="decimal" value="${c.valor != null ? (+c.valor).toFixed(2).replace('.', ',') : ''}" placeholder="0,00"></label>
         <label class="campo"><span>Próximo vencimento</span><input class="input" type="date" name="vence" value="${c.vence_em || ''}"></label>
         <label class="campo"><span>WhatsApp do cliente</span><input class="input" name="telefone" inputmode="tel" value="${esc(c.telefone || '')}" placeholder="(16) 99999-9999"></label>
         <label class="campo todo"><span>Anotações</span><input class="input" name="obs" value="${esc(c.observacoes || '')}" maxlength="500" placeholder="Ex.: paga todo dia 10 por Pix"></label>
@@ -205,7 +205,7 @@
       </form>
       <div class="adm-secao"><h3>Registrar pagamento</h3>
         <form class="adm-form" id="fPag">
-          <label class="campo"><span>Valor (R$)</span><input class="input" name="valor" inputmode="decimal" required value="${c.valor != null ? String(c.valor).replace('.', ',') : ''}"></label>
+          <label class="campo"><span>Valor (R$)</span><input class="input" name="valor" inputmode="decimal" required value="${c.valor != null ? (+c.valor).toFixed(2).replace('.', ',') : ''}"></label>
           <label class="campo"><span>Data do pagamento</span><input class="input" type="date" name="data" required value="${hojeISO()}"></label>
           <label class="campo"><span>Forma</span><select class="input" name="forma"><option>Pix</option><option>Dinheiro</option><option>Cartão</option><option>Boleto</option><option>Transferência</option><option>Outro</option></select></label>
           <label class="campo"><span>Meses pagos</span><input class="input" type="number" name="meses" min="0" max="24" value="1"></label>
