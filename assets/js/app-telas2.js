@@ -504,7 +504,7 @@
     const nomesNut = { kcal: 'valor energético', carb: 'carboidratos', prot: 'proteínas', gord: 'gorduras totais', sat: 'gorduras saturadas', trans: 'gorduras trans', fibra: 'fibras', sodio: 'sódio' };
     return {
       titulo: 'Tabela nutricional',
-      topo: '<button class="btn btn-primario btn-sm" onclick="window.print()">🖨️ Imprimir</button>',
+      topo: '<button class="btn btn-primario btn-sm" data-imprimir>🖨️ Imprimir</button>',
       html: `
       <div class="ferramentas"><select class="input" style="width:auto;min-width:260px" id="nFicha" aria-label="Ficha">${S.fichas.map(x => `<option value="${x.id}" ${x.id === f.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select><a class="btn btn-fantasma btn-sm" href="#/fichas/${f.id}">Abrir ficha</a></div>
       ${n.semBase.length ? `<div class="item-linha alerta" role="alert"><div><div class="tit">Tabela incompleta: ${n.semBase.length} ingrediente(s) sem dados na TACO</div><div class="det">${n.semBase.map(l => esc(l.nome) + (l.g == null ? ' (sem peso por unidade)' : '')).join(', ')} · ${fmt.pct(pctSem)} do peso dos ingredientes. Os valores desses itens <b>não foram somados</b>. Vincule um alimento equivalente abaixo ou obtenha os dados com o fornecedor ou um nutricionista.</div></div></div>` : `<div class="item-linha" style="background:var(--ok-bg);border-color:#BFE3CD"><div class="tit cor-ok">Todos os ingredientes têm correspondência na TACO.</div></div>`}
@@ -568,7 +568,7 @@
     const combos = S.combos.map(cb => ({ cb, s: store.comboCalc(cb, 'salao'), d: store.comboCalc(cb, 'delivery') }));
     return {
       titulo: 'Relatórios',
-      topo: '<button class="btn btn-claro btn-sm" id="csv">⬇ Exportar CSV</button><button class="btn btn-primario btn-sm" onclick="window.print()">🖨️ Imprimir ou salvar PDF</button>',
+      topo: '<button class="btn btn-claro btn-sm" id="csv">⬇ Exportar CSV</button><button class="btn btn-primario btn-sm" data-imprimir>🖨️ Imprimir ou salvar PDF</button>',
       html: `
       <div class="relatorio-cab"><div><span class="small muted">Diagnóstico do cardápio</span><h2 style="margin:.2rem 0">${esc(c.negocio)}</h2><span class="small muted">Gerado em ${new Date().toLocaleDateString('pt-BR')} · meta de margem ${n2(c.metaMargem)}% · CMV máximo ${n2(c.metaCMV)}%${S.demo ? ' · <b>DADOS DE DEMONSTRAÇÃO</b>' : ''}</span></div>
         <p class="small muted nao-imprimir" style="margin:0;max-width:340px">Para gerar o PDF, clique em <b>Imprimir ou salvar PDF</b> e escolha “Salvar como PDF” como destino.</p></div>

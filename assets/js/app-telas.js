@@ -336,7 +336,7 @@
       <tr><td>CMV %</td><td class="dir">${fmt.pct(r.cmvPct)}</td></tr><tr><td>Lucro por venda</td><td class="dir">${fmt.brl(r.lucro)}</td></tr><tr><td>Margem</td><td class="dir"><b>${fmt.pct(r.margem)}</b></td></tr></tbody></table></div>`;
     return {
       titulo: `<a href="#/fichas/${f.id}" class="btn btn-fantasma btn-icone" aria-label="Voltar">←</a> Imprimir ficha`,
-      topo: '<button class="btn btn-primario btn-sm" onclick="window.print()">🖨️ Imprimir ou salvar PDF</button>',
+      topo: '<button class="btn btn-primario btn-sm" data-imprimir>🖨️ Imprimir ou salvar PDF</button>',
       html: `<div class="grade">
         <section class="card">
           <div class="relatorio-cab"><div><span class="small muted">${esc(S.cfg.negocio)} · Ficha técnica</span><h2 style="margin:.2rem 0">${esc(f.nome)}</h2><span class="small">${esc(f.categoria || '')} · Rendimento: ${n2(f.rendimento)} porção(ões) · ${esc(f.porcaoDesc || '')}${f.pesoFinal ? ` · Peso final: ${n2(f.pesoFinal)} g` : ''}</span></div><span class="small muted">Emitida em ${new Date().toLocaleDateString('pt-BR')}${f.demo ? ' · DADOS DE DEMONSTRAÇÃO' : ''}</span></div>
@@ -431,7 +431,7 @@
       html: S.combos.length ? `<div class="grade g2">${S.combos.map(cb => {
         const rs = store.comboCalc(cb, 'salao'), rd = store.comboCalc(cb, 'delivery');
         return `<a class="card" href="#/combos/${cb.id}" style="text-decoration:none;color:inherit;display:grid;gap:.6rem">
-          <div class="card-titulo" style="margin:0"><h2>${cb.emoji || '🎁'} ${esc(cb.nome)}</h2>${cb.demo ? '<span class="selo selo-demo">Demo</span>' : ''}</div>
+          <div class="card-titulo" style="margin:0"><h2>${esc(cb.emoji || '🎁')} ${esc(cb.nome)}</h2>${cb.demo ? '<span class="selo selo-demo">Demo</span>' : ''}</div>
           <div class="small muted">${cb.itens.map(i => { const f = store.ficha(i.fichaId); return f ? `${i.qtd}× ${esc(f.nome)}` : ''; }).filter(Boolean).join(' · ')}</div>
           <div class="comparativo num small">${[[rs, 'Salão'], [rd, 'Delivery']].map(([r, n]) => `<div class="card" style="padding:.7rem;box-shadow:none;background:var(--fundo)"><b>${n}</b><div>${fmt.brl(r.preco)} <span class="muted">(avulso ${fmt.brl(r.avulso)})</span></div><div>Economia: <b>${r.desconto != null ? fmt.brl(r.desconto) : '—'}</b></div><div>Margem: <b class="${corMargem(r)}">${fmt.pct(r.margem)}</b></div></div>`).join('')}</div>
         </a>`;

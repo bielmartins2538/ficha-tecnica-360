@@ -13,12 +13,15 @@
   window.FT = window.FT || {};
   const CFG = FT.NUVEM_CONFIG || {};
   const ativo = !!(CFG.url && CFG.chave);
-  const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
+  // versão fixa + impressão digital: o navegador recusa o arquivo se ele for alterado no servidor.
+  // Para atualizar: troque a versão e gere o novo sha384 do arquivo (veja supabase/COMO-LIGAR.md).
+  const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js';
+  const LIB_SRI = 'sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV';
   let sb = null;
   const pronto = !ativo ? Promise.resolve(false) : new Promise(res => {
     const criar = () => { try { sb = window.supabase.createClient(CFG.url, CFG.chave, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'ft360:auth' } }); res(true); } catch (e) { res(false); } };
     if (window.supabase && window.supabase.createClient) return criar();
-    const tag = document.createElement('script'); tag.src = LIB; tag.async = true; tag.onload = criar; tag.onerror = () => res(false);
+    const tag = document.createElement('script'); tag.src = LIB; tag.integrity = LIB_SRI; tag.crossOrigin = 'anonymous'; tag.referrerPolicy = 'no-referrer'; tag.async = true; tag.onload = criar; tag.onerror = () => res(false);
     document.head.appendChild(tag);
   });
   const MARCA = 'ft360:nuvem'; // { uid, em, pendente } do último envio feito neste aparelho

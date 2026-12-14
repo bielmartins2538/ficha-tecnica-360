@@ -5,6 +5,7 @@
 (function () {
   const N = FT.nuvem;
   const $ = (s, el = document) => el.querySelector(s);
+  document.addEventListener('click', e => { if (e.target.closest('[data-recarregar]')) location.reload(); });
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const raiz = $('#adm'), dlg = $('#dlgCliente'), dlgCf = $('#dlgConfirma');
   const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -312,6 +313,6 @@
     if (!u) { raiz.innerHTML = '<div class="adm-aviso card"><h1>Administração</h1><p>Entre com a conta de administrador.</p><p><a class="btn btn-ouro" href="conta.html?voltar=admin#entrar">Entrar</a></p></div>'; return; }
     if (!(await N.souAdmin())) { raiz.innerHTML = `<div class="adm-aviso card"><h1>Acesso restrito</h1><p>A conta <b>${esc(u.email)}</b> não é de administrador.</p><p><a class="btn btn-claro" href="app.html">Voltar ao app</a></p></div>`; return; }
     try { await carregar(); telaPrincipal(); }
-    catch (e) { raiz.innerHTML = `<div class="adm-aviso card"><h1>Não foi possível carregar</h1><p>${esc(e.message)}</p><p><button class="btn btn-claro" onclick="location.reload()">Tentar de novo</button></p></div>`; }
+    catch (e) { raiz.innerHTML = `<div class="adm-aviso card"><h1>Não foi possível carregar</h1><p>${esc(e.message)}</p><p><button class="btn btn-claro" data-recarregar>Tentar de novo</button></p></div>`; }
   })();
 })();

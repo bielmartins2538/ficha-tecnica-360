@@ -39,3 +39,10 @@ Mande essas duas informações para o Claude, ou edite `assets/js/nuvem-config.j
 2. Para tornar alguém administrador, rode (trocando o e-mail):
    `insert into public.admins (user_id) select id from auth.users where email = 'EMAIL' on conflict do nothing;`
 3. Abra `admin.html` e entre com essa conta.
+
+## Segurança do site (CSP e biblioteca fixa)
+
+- Todas as páginas `.html` têm uma regra `Content-Security-Policy`: o navegador só roda scripts do próprio site e do jsDelivr, e só conversa com o seu projeto Supabase. **Se trocar de projeto Supabase, troque o endereço nessa regra em todas as páginas.**
+- Não coloque `<script>` com código dentro do HTML nem `onclick="..."`: a regra bloqueia. Use arquivos `.js` e `addEventListener`.
+- A biblioteca do Supabase está fixa na versão 2.120.0, com impressão digital (`LIB_SRI` em `assets/js/nuvem.js`). Para atualizar, troque a versão e gere a impressão nova:
+  `curl -s https://cdn.jsdelivr.net/npm/@supabase/supabase-js@VERSAO/dist/umd/supabase.js | openssl dgst -sha384 -binary | openssl base64 -A`

@@ -91,7 +91,7 @@
   /* Mesa giratória: pratos parados em volta da mesa; a mesa gira quando você clica e o fundo troca de cor */
   const CORES_VIT = ['#0F3B47', '#173A2B', '#4B1626', '#5C1D14', '#24461F', '#5A3410', '#5E4208', '#2E3646'];
   const N = pratosVitrine.length, PASSO = 360 / N, hero = $('.hero'), mesaEl = $('#mesa');
-  mesaEl.innerHTML = `<div class="mesa-disco" id="disco">${pratosVitrine.map((p, i) => `<button type="button" class="prato-mesa" data-i="${i}" style="--a:${i * PASSO}deg" tabindex="-1" aria-label="Mostrar ${esc(p.nome)}">${p.modelo ? `<img src="${FT.pratos.src(p.modelo)}" alt="" draggable="false" decoding="async">` : `<span class="emoji-grande">${p.emoji}</span>`}</button>`).join('')}</div><span class="mesa-centro" aria-hidden="true">R$</span>`;
+  mesaEl.innerHTML = `<div class="mesa-disco" id="disco">${pratosVitrine.map((p, i) => `<button type="button" class="prato-mesa" data-i="${i}" style="--a:${i * PASSO}deg" tabindex="-1" aria-label="Mostrar ${esc(p.nome)}">${p.modelo ? `<img src="${FT.pratos.src(p.modelo)}" alt="" draggable="false" decoding="async">` : `<span class="emoji-grande">${esc(p.emoji)}</span>`}</button>`).join('')}</div><span class="mesa-centro" aria-hidden="true">R$</span>`;
   const disco = $('#disco'), pratosMesa = [...mesaEl.querySelectorAll('.prato-mesa')];
   let rot = 0;
   function aplicarMesa() {
@@ -180,7 +180,7 @@
       </div>
       <div class="demo-grid">
         <div class="card">
-          <div class="card-titulo"><h3>${D.emoji} ${esc(D.nome)}</h3><span class="muted small">Rende ${esc(D.porcao)}</span></div>
+          <div class="card-titulo"><h3>${esc(D.emoji)} ${esc(D.nome)}</h3><span class="muted small">Rende ${esc(D.porcao)}</span></div>
           <div class="tabela-wrap">
             <table class="demo-ing">
               <thead><tr><th>Ingrediente</th><th>Qtd. usada</th><th>Perda</th><th>Preço de compra</th><th class="dir">Custo</th></tr></thead>
@@ -297,7 +297,7 @@
       ['Compras e fornecedores', 'Registre a nota e o preço por kg, litro ou unidade vira histórico. Se o insumo subir, você é avisado e as fichas recalculam. Compare cotações entre fornecedores e gere a lista de compras da semana pelas fichas.',
         al ? `<div class="linha"><span>${esc(al.insumo.nome)}</span><span class="cor-ruim">▲ ${fmt.pct(al.pct)}</span></div><div class="linha"><span>${fmt.brl(al.de)} → ${fmt.brl(al.para)}</span><span>${al.fichas.length} fichas</span></div><div class="small muted">Recalculadas automaticamente</div>` : ''],
       ['Cardápio com fotos', 'Cada prato com foto, preço, custo, lucro e margem. Itens abaixo da meta ganham destaque.',
-        `<div class="mini-card"><div class="foto-prato">${FT.pratos ? `<img class="pimg" src="${FT.pratos.src('temaki')}" alt="" loading="lazy">` : `<span class="emoji">${temaki.emoji}</span>`}</div><div><b class="small">${esc(temaki.nome)}</b><div class="tiny muted">Delivery · ${fmt.brl(rt.preco)} · lucro ${fmt.brl(rt.lucro)}</div><span class="selo selo-${stt.id}" style="margin-top:.25rem">${stt.icone} ${stt.rotulo} · ${fmt.pct(rt.margem)}</span></div></div>`],
+        `<div class="mini-card"><div class="foto-prato">${FT.pratos ? `<img class="pimg" src="${FT.pratos.src('temaki')}" alt="" loading="lazy">` : `<span class="emoji">${esc(temaki.emoji)}</span>`}</div><div><b class="small">${esc(temaki.nome)}</b><div class="tiny muted">Delivery · ${fmt.brl(rt.preco)} · lucro ${fmt.brl(rt.lucro)}</div><span class="selo selo-${stt.id}" style="margin-top:.25rem">${stt.icone} ${stt.rotulo} · ${fmt.pct(rt.margem)}</span></div></div>`],
       ['Salão e delivery', 'Preço, custos e resultado de cada canal, com taxa do aplicativo, embalagem e frete quando informados.',
         `<div class="linha"><span>Salão</span><span>${fmt.pct(rs.margem)}</span></div><div class="barra"><i style="width:${Math.max(rs.margem, 0) * 100}%;background:#3D5BA0"></i></div><div class="linha"><span>Delivery</span><span>${fmt.pct(rd.margem)}</span></div><div class="barra"><i style="width:${Math.max(rd.margem, 0) * 100}%;background:#B8862F"></i></div><div class="tiny muted">Margem do ${esc(uramaki.nome)}</div>`],
       ['Combos', 'Junte pratos, veja o desconto dado, quanto o cliente economiza e a margem que ainda sobra.',
@@ -307,7 +307,7 @@
       ['Despesas e ponto de equilíbrio', 'Cadastre aluguel, folha e contas e veja quanto precisa faturar para cobrir tudo, com as premissas à mostra.',
         `<div class="linha"><span>Despesas fixas/mês</span><span>${fmt.brl(pe.despesas)}</span></div><div class="linha"><span>Margem de contribuição</span><span>${fmt.pct(pe.mcPct)}</span></div><div class="linha"><span>Faturamento mínimo</span><span>${fmt.brl(pe.mensal)}</span></div><div class="linha"><span>Por dia (${cfg.diasMes} dias)</span><span>${fmt.brl(pe.diario)}</span></div>`],
       ['Tipos de cozinha', 'Escolha ou cadastre o seu segmento. Pratos e insumos de exemplo se adaptam ao que você vende.',
-        `<div class="chips">${demo.SEGMENTOS.map((s, i) => `<span class="chip ${i === 0 ? 'on' : ''}">${s.emoji} ${esc(s.nome)}</span>`).join('')}<span class="chip">+ outro</span></div>`]
+        `<div class="chips">${demo.SEGMENTOS.map((s, i) => `<span class="chip ${i === 0 ? 'on' : ''}">${esc(s.emoji)} ${esc(s.nome)}</span>`).join('')}<span class="chip">+ outro</span></div>`]
     ];
     $('#recursosGrid').innerHTML = itens.map((it, i) => `<article class="card recurso"><span class="n">${String(i + 1).padStart(2, '0')}</span><h3>${it[0]}</h3><p>${it[1]}</p><div class="vis num">${it[2]}</div></article>`).join('');
   })();

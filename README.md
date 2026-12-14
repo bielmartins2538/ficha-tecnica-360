@@ -34,7 +34,7 @@ Depois abra http://localhost:5360.
 | `assets/js/nuvem.js`, `assets/js/nuvem-config.js` | Salvamento na nuvem (Supabase). Vazio = só navegador |
 | `supabase/` | Tabela, regras de segurança e o passo a passo para ligar (`COMO-LIGAR.md`) |
 | `admin.html`, `assets/js/admin.js` | Área do administrador: clientes, cobrança manual, suporte. O acesso é conferido no banco (`supabase/admin.sql`) |
-| `assets/js/app-core.js`, `app-telas.js`, `app-telas2.js` | Navegação, componentes e telas do app |
+| `assets/js/app-core.js`, `app-telas.js`, `app-telas2.js`, `iniciar.js` | Navegação, componentes e telas do app (`iniciar.js` liga o app) |
 
 ## Fórmulas
 

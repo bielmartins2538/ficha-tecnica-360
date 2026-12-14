@@ -3,6 +3,7 @@
   const { fmt, store } = FT;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  document.addEventListener('click', e => { if (e.target.closest('[data-imprimir]')) window.print(); });
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const n2 = v => (v == null || !isFinite(v)) ? '' : fmt.num(v, Math.abs(v % 1) < 1e-9 ? 0 : 2);
   const hoje = () => new Date().toISOString().slice(0, 10);
@@ -25,7 +26,7 @@
   const tagImg = (src, alt) => `<img class="pimg" src="${src}" alt="${alt}" loading="lazy" decoding="async">`;
   function fotoHtml(item, classe = 'foto-prato') {
     const t = item.foto ? null : imgPrato(item);
-    return `<div class="${classe}${t ? ' tem-img' : ''}">${item.foto ? `<img src="${item.foto}" alt="Foto de ${esc(item.nome)}">` : t ? tagImg(t, 'Foto ilustrativa de ' + esc(item.nome)) : `<span class="prato-base"></span><span class="emoji" aria-hidden="true">${item.emoji || '🍽️'}</span>`}</div>`;
+    return `<div class="${classe}${t ? ' tem-img' : ''}">${item.foto ? `<img src="${item.foto}" alt="Foto de ${esc(item.nome)}">` : t ? tagImg(t, 'Foto ilustrativa de ' + esc(item.nome)) : `<span class="prato-base"></span><span class="emoji" aria-hidden="true">${esc(item.emoji || '🍽️')}</span>`}</div>`;
   }
   function miniFoto(item) { const t = item.foto ? null : imgPrato(item); return `<span class="mini${t ? ' tem-img' : ''}">${item.foto ? `<img src="${item.foto}" alt="">` : t ? tagImg(t, '') : (item.emoji || '🍽️')}</span>`; }
 
@@ -174,7 +175,7 @@
       <div class="principal">
         <header class="barra-topo">
           <h1>${titulo}</h1><span class="esp"></span>${extraTopo}
-          <a class="seg-chip" href="#/config" title="Tipo de cozinha">${seg.emoji} ${esc(seg.nome)}</a>
+          <a class="seg-chip" href="#/config" title="Tipo de cozinha">${esc(seg.emoji)} ${esc(seg.nome)}</a>
         </header>
         <main class="conteudo" id="conteudo">
           ${S.demo ? `<div class="faixa-demo nao-imprimir" role="note"><span class="selo selo-demo">Demonstração</span><span><b>Você está vendo dados fictícios</b> de ${esc(seg.nome.toLowerCase())}. Edite à vontade ou comece do zero.</span><button class="btn btn-claro btn-sm" data-acao="sem-demo">Começar do zero</button></div>` : ''}
@@ -229,7 +230,7 @@
       <h1 style="margin-top:1.2rem;font-size:clamp(1.5rem,3vw,2rem)">Qual é o seu tipo de cozinha?</h1>
       <p class="muted">O app abre com insumos, fichas, compras e um combo de <b>demonstração</b> parecidos com o seu cardápio. Depois você edita, apaga ou começa do zero.</p>
       <div class="seg-grid" role="group" aria-label="Tipos de cozinha">
-        ${FT.demo.SEGMENTOS.map(s => `<button type="button" class="seg-opcao" data-seg="${s.id}" aria-pressed="${s.id === escolhido}"><span class="e">${s.emoji}</span><b>${esc(s.nome)}</b><span class="tiny">${s.kit === 'geral' ? 'exemplos de cozinha geral' : 'exemplos do segmento'}</span></button>`).join('')}
+        ${FT.demo.SEGMENTOS.map(s => `<button type="button" class="seg-opcao" data-seg="${s.id}" aria-pressed="${s.id === escolhido}"><span class="e">${esc(s.emoji)}</span><b>${esc(s.nome)}</b><span class="tiny">${s.kit === 'geral' ? 'exemplos de cozinha geral' : 'exemplos do segmento'}</span></button>`).join('')}
         <button type="button" class="seg-opcao" data-seg="outro" aria-pressed="false"><span class="e">✏️</span><b>Outro segmento</b><span class="tiny">cadastre o seu</span></button>
       </div>
       <div id="outroSeg" hidden class="campos" style="margin-bottom:1rem">
@@ -269,7 +270,7 @@
       <section class="card"><div class="card-titulo"><h2>Seu negócio</h2></div>
         <div class="campos">
           <div class="campo largo"><label for="c_negocio">Nome do negócio</label><input class="input" id="c_negocio" value="${esc(c.negocio)}"></div>
-          <div class="campo largo"><label for="c_seg">Tipo de cozinha</label><select class="input" id="c_seg">${store.segmentos().map(s => `<option value="${s.id}" ${s.id === c.segmento ? 'selected' : ''}>${s.emoji} ${esc(s.nome)}</option>`).join('')}</select>
+          <div class="campo largo"><label for="c_seg">Tipo de cozinha</label><select class="input" id="c_seg">${store.segmentos().map(s => `<option value="${s.id}" ${s.id === c.segmento ? 'selected' : ''}>${esc(s.emoji)} ${esc(s.nome)}</option>`).join('')}</select>
           <span class="ajuda">Trocar o tipo muda os exemplos sugeridos. Para carregar os exemplos do novo tipo, use o botão abaixo.</span></div>
         </div>
         <div class="ferramentas" style="margin-top:1rem">
