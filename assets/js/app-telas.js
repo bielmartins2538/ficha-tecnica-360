@@ -1,0 +1,498 @@
+/* Ficha Técnica 360 · Telas: Painel, Fichas técnicas, Cardápio e Combos */
+(function () {
+  const { fmt, calc, store } = FT;
+  const A = FT.app;
+  const { telas, esc, n2, $, $$, campoNum, grupo, seloStatus, corMargem, fotoHtml, miniFoto, toast, confirmar, modal, ir } = A;
+  const CANAIS = [['salao', 'Salão'], ['delivery', 'Delivery']];
+  const nomeCanal = c => c === 'delivery' ? 'Delivery' : 'Salão';
+  const SERIES = [{ id: 'salao', nome: 'Salão', cor: '#1D5FBF' }, { id: 'delivery', nome: 'Delivery', cor: '#C08A12' }];
+  let debounce = null;
+  const salvarDepois = (cb) => { clearTimeout(debounce); debounce = setTimeout(() => { store.save(); if (cb) cb(); }, 350); };
+
+  /* =================== PAINEL =================== */
+  telas.painel = () => {
+    const S = store.get(), c = S.cfg;
+    const ms = store.medias('salao'), md = store.medias('delivery');
+    const pe = store.equilibrio();
+    const al = store.alertas();
+    const atencao = [];
+    S.fichas.forEach(f => CANAIS.forEach(([canal]) => { const r = store.fichaCalc(f, canal); if (r.abaixoMeta) atencao.push({ f, canal, r }); }));
+    atencao.sort((a, b) => a.r.margem - b.r.margem);
+    const fichasAbaixo = new Set(atencao.map(x => x.f.id)).size;
+    const linhasGraf = S.fichas.map(f => ({ rotulo: f.nome, valores: CANAIS.map(([canal]) => { const r = store.fichaCalc(f, canal); return { v: r.valido ? r.margem : NaN, serie: canal }; }) }))
+      .sort((a, b) => (a.valores[0].v || 0) - (b.valores[0].v || 0));
+    return {
+      titulo: 'Painel',
+      html: `
+      <div class="grade g4">
+        <div class="card kpi"><span class="rot">CMV médio no salão</span><span class="val">${fmt.pct(ms.cmvPct)}</span><span class="sub">máximo desejado ${n2(c.metaCMV)}% · ${ms.n || 0} fichas</span></div>
+        <div class="card kpi"><span class="rot">Margem média no salão</span><span class="val ${ms.margem < c.metaMargem / 100 ? 'cor-atencao' : ''}">${fmt.pct(ms.margem)}</span><span class="sub">meta de ${n2(c.metaMargem)}%</span></div>
+        <div class="card kpi"><span class="rot">Margem média no delivery</span><span class="val ${md.margem < c.metaMargem / 100 ? 'cor-atencao' : ''}">${fmt.pct(md.margem)}</span><span class="sub">${md.n || 0} fichas com preço de delivery</span></div>
+        <div class="card kpi"><span class="rot">Fichas abaixo da meta</span><span class="val ${fichasAbaixo ? 'cor-atencao' : 'cor-ok'}">${fichasAbaixo}</span><span class="sub">de ${S.fichas.length} fichas, em algum canal</span></div>
+      </div>
+      <div class="grade g-21">
+        <section class="card"><div class="card-titulo"><h2>Precisa da sua atenção</h2><a class="btn btn-fantasma btn-sm" href="#/fichas">Ver fichas</a></div>
+          ${atencao.length ? `<div class="lista-itens">${atencao.slice(0, 8).map(x => `
+            <div class="item-linha">
+              <span class="ficha-nome">${miniFoto(x.f)}</span>
+              <div><div class="tit">${esc(x.f.nome)}</div><div class="det">${nomeCanal(x.canal)} · margem <b class="${corMargem(x.r)}">${fmt.pct(x.r.margem)}</b> · preço ${fmt.brl(x.r.preco)}${x.r.sugeridoMeta ? ` → sugerido <b>${fmt.brl(x.r.sugeridoMeta)}</b> (+${fmt.brl(x.r.sugeridoMeta - x.r.preco)} por venda)` : ''}</div></div>
+              <div class="acoes">${x.r.sugeridoMeta ? `<button class="btn btn-primario btn-sm" data-aplicar="${x.f.id}|${x.canal}|${x.r.sugeridoMeta}">Aplicar ${fmt.brl(x.r.sugeridoMeta)}</button>` : ''}<a class="btn btn-claro btn-sm" href="#/fichas/${x.f.id}">Abrir</a></div>
+            </div>`).join('')}</div>${atencao.length > 8 ? `<p class="small muted" style="margin:.7rem 0 0">E mais ${atencao.length - 8} itens. <a href="#/cardapio">Ver no cardápio</a></p>` : ''}`
+          : '<div class="vazio"><div class="ic">✅</div>Todas as fichas estão na meta de margem.</div>'}
+        </section>
+        <div class="grade">
+          <section class="card kpi destaque">
+            <span class="rot">Ponto de equilíbrio</span>
+            <span class="val">${pe.valido ? fmt.brl(pe.mensal) : '—'}<small style="font-size:.9rem"> /mês</small></span>
+            <span class="sub">${pe.valido ? `${fmt.brl(pe.diario)} por dia em ${n2(c.diasMes)} dias · despesas ${fmt.brl(pe.despesas)}` : 'Cadastre despesas e fichas com preço para calcular.'}</span>
+            <a class="btn btn-ouro btn-sm" href="#/despesas" style="align-self:flex-start;margin-top:.4rem">Ver premissas</a>
+          </section>
+          <section class="card"><div class="card-titulo"><h2>Aumentos de insumos</h2><a class="btn btn-fantasma btn-sm" href="#/compras">Compras</a></div>
+            ${al.length ? `<div class="lista-itens">${al.slice(0, 5).map(a => `
+              <div class="item-linha alerta ${a.lido ? 'lido' : ''}">
+                <div><div class="tit">${esc(a.insumo.nome)} <span class="cor-ruim">▲ ${fmt.pct(a.pct)}</span></div>
+                <div class="det">${fmt.brl(a.de)} → ${fmt.brl(a.para)} por ${a.insumo.unidade} · ${fmt.data(a.data)} · ${a.fichas.length} ficha${a.fichas.length === 1 ? '' : 's'} recalculada${a.fichas.length === 1 ? '' : 's'}</div></div>
+                ${a.lido ? '' : `<div class="acoes"><button class="btn btn-claro btn-sm" data-lido="${a.compraId}">Visto</button></div>`}
+              </div>`).join('')}</div>` : `<p class="muted small">Nenhum aumento acima de ${n2(c.alertaAumentoPct)}% nas últimas compras.</p>`}
+          </section>
+        </div>
+      </div>
+      <section class="card"><div class="card-titulo"><h2>Margem por ficha</h2><a class="btn btn-fantasma btn-sm" href="#/relatorios">Relatórios</a></div>
+        ${A.barras({ linhas: linhasGraf, series: SERIES, meta: c.metaMargem / 100, metaRotulo: `Meta (${n2(c.metaMargem)}%)` })}
+        <details class="formulas" style="margin-top:1rem"><summary>Como os números do painel são calculados</summary><div class="formula" style="margin-top:.5rem"><ul>
+          <li><code>CMV médio</code> e <code>margem média</code> = média de cada ficha ponderada pelo faturamento estimado (preço × vendas por mês)</li>
+          <li><code>Margem</code> = (preço − ingredientes − embalagens − frete − preço × (impostos + taxa do canal + despesas fixas)) ÷ preço</li>
+          <li><code>Preço sugerido</code> = (CMV + frete) ÷ (1 − impostos − taxa − despesas fixas − meta), arredondado para ,90</li>
+          <li><code>Aumento</code> = preço da última compra ÷ preço da compra anterior − 1</li>
+        </ul></div></details>
+      </section>`,
+      montar(el) {
+        el.addEventListener('click', e => {
+          const ap = e.target.closest('[data-aplicar]');
+          if (ap) {
+            const [id, canal, v] = ap.dataset.aplicar.split('|'); const f = store.ficha(id);
+            if (canal === 'delivery') f.precoDelivery = +v; else f.precoSalao = +v;
+            store.save(); toast(`Preço de ${esc(f.nome)} no ${nomeCanal(canal).toLowerCase()} atualizado para ${fmt.brl(+v)}.`); A.render();
+          }
+          const li = e.target.closest('[data-lido]');
+          if (li) { store.get().alertasLidos.push(li.dataset.lido); store.save(); A.render(); }
+        });
+      }
+    };
+  };
+
+  /* =================== FICHAS: LISTA =================== */
+  const filtroFichas = { busca: '', categoria: '', status: '' };
+  telas.fichas = (params) => {
+    if (params[0] && params[1] === 'imprimir') return telaImprimirFicha(params[0]);
+    if (params[0]) return telaEditorFicha(params[0]);
+    const S = store.get();
+    const cats = [...new Set(S.fichas.map(f => f.categoria).filter(Boolean))].sort();
+    return {
+      titulo: 'Fichas técnicas',
+      topo: '<button class="btn btn-primario btn-sm" data-nova-ficha>+ Nova ficha</button>',
+      html: `
+      <div class="ferramentas">
+        <input class="input busca" type="search" placeholder="Buscar ficha" aria-label="Buscar ficha" id="fBusca" value="${esc(filtroFichas.busca)}">
+        <select class="input" style="width:auto" id="fCat" aria-label="Categoria"><option value="">Todas as categorias</option>${cats.map(c => `<option ${c === filtroFichas.categoria ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+        <select class="input" style="width:auto" id="fStatus" aria-label="Situação"><option value="">Todas as situações</option><option value="abaixo" ${filtroFichas.status === 'abaixo' ? 'selected' : ''}>Abaixo da meta</option><option value="ok" ${filtroFichas.status === 'ok' ? 'selected' : ''}>Na meta</option></select>
+      </div>
+      <section class="card" style="padding:.6rem"><div id="listaFichas"></div></section>`,
+      montar(el) {
+        const desenhar = () => {
+          const q = filtroFichas.busca.toLowerCase();
+          const itens = S.fichas.map(f => ({ f, s: store.fichaCalc(f, 'salao'), d: store.fichaCalc(f, 'delivery') }))
+            .filter(x => (!q || x.f.nome.toLowerCase().includes(q)) && (!filtroFichas.categoria || x.f.categoria === filtroFichas.categoria))
+            .filter(x => !filtroFichas.status || (filtroFichas.status === 'abaixo') === (x.s.abaixoMeta || x.d.abaixoMeta))
+            .sort((a, b) => a.f.nome.localeCompare(b.f.nome, 'pt-BR'));
+          const rank = r => r.prejuizo ? 0 : r.abaixoMeta ? 1 : 2;
+          const pior = x => [x.s, x.d].filter(r => r.vende).sort((a, b) => rank(a) - rank(b))[0] || x.s;
+          $('#listaFichas', el).innerHTML = !itens.length ? `<div class="vazio"><div class="ic">📋</div>${S.fichas.length ? 'Nenhuma ficha com esses filtros.' : 'Você ainda não tem fichas. Crie a primeira com o prato que mais vende.'}<br><button class="btn btn-primario btn-sm" style="margin-top:1rem" data-nova-ficha>+ Nova ficha</button></div>` : `
+            <div class="tabela-wrap so-desktop"><table class="tabela num"><thead><tr><th>Ficha</th><th>Categoria</th><th class="dir">Custo</th><th class="dir">Preço salão</th><th class="dir">CMV</th><th class="dir">Margem salão</th><th class="dir">Preço delivery</th><th class="dir">Margem delivery</th><th>Situação</th></tr></thead>
+            <tbody>${itens.map(x => `<tr>
+              <td><a class="ficha-nome" href="#/fichas/${x.f.id}">${miniFoto(x.f)}${esc(x.f.nome)}</a></td>
+              <td>${esc(x.f.categoria || '—')}</td>
+              <td class="dir">${fmt.brl(x.s.cmv)}</td>
+              <td class="dir">${fmt.brl(x.s.preco)}</td>
+              <td class="dir">${fmt.pct(x.s.cmvPct)}</td>
+              <td class="dir ${corMargem(x.s)}"><b>${fmt.pct(x.s.margem)}</b></td>
+              <td class="dir">${x.d.vende ? fmt.brl(x.d.preco) : '—'}</td>
+              <td class="dir ${corMargem(x.d)}"><b>${x.d.vende ? fmt.pct(x.d.margem) : '—'}</b></td>
+              <td>${seloStatus(pior(x))}</td></tr>`).join('')}</tbody></table></div>
+            <div class="lista-mobile">${itens.map(x => `<a class="card cartao-ficha" href="#/fichas/${x.f.id}"><span class="ficha-nome">${miniFoto(x.f)}</span><div><b>${esc(x.f.nome)}</b><div class="small muted">${esc(x.f.categoria || '')}</div></div>
+              <div class="mets num small"><div><span class="muted">Custo</span><br><b>${fmt.brl(x.s.cmv)}</b></div><div><span class="muted">Salão</span><br><b class="${corMargem(x.s)}">${fmt.pct(x.s.margem)}</b></div><div><span class="muted">Delivery</span><br><b class="${corMargem(x.d)}">${x.d.vende ? fmt.pct(x.d.margem) : '—'}</b></div></div></a>`).join('')}</div>`;
+        };
+        desenhar();
+        $('#fBusca', el).oninput = e => { filtroFichas.busca = e.target.value; desenhar(); };
+        $('#fCat', el).onchange = e => { filtroFichas.categoria = e.target.value; desenhar(); };
+        $('#fStatus', el).onchange = e => { filtroFichas.status = e.target.value; desenhar(); };
+      }
+    };
+  };
+
+  document.addEventListener('click', e => {
+    if (!e.target.closest('[data-nova-ficha]')) return;
+    const f = { id: store.uid('fic'), nome: 'Nova ficha', categoria: '', emoji: '🍽️', foto: null, rendimento: 1, porcaoDesc: '1 porção', pesoFinal: null, precoSalao: null, precoDelivery: null, vendasMes: null, modoPreparo: '', ingredientes: [], embalagens: [] };
+    store.upsert('fichas', f); ir('fichas/' + f.id);
+  });
+
+  /* =================== FICHA: EDITOR =================== */
+  const unidadePadrao = base => ({ kg: 'g', L: 'ml', un: 'un' }[base] || 'un');
+  function opcoesInsumo(sel, tipoPreferido) {
+    const S = store.get();
+    const grupos = {};
+    S.insumos.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).forEach(i => {
+      const g = i.tipo === 'embalagem' ? 'Embalagens' : (i.categoria || 'Outros'); (grupos[g] = grupos[g] || []).push(i);
+    });
+    const ordem = Object.keys(grupos).sort((a, b) => ((a === 'Embalagens') !== (tipoPreferido === 'embalagem') ? 1 : -1) - ((b === 'Embalagens') !== (tipoPreferido === 'embalagem') ? 1 : -1) || a.localeCompare(b));
+    return `<option value="">Escolha…</option>` + ordem.map(g => `<optgroup label="${esc(g)}">${grupos[g].map(i => `<option value="${i.id}" ${i.id === sel ? 'selected' : ''}>${esc(i.nome)} (${fmt.brl(i.preco)}/${i.unidade})</option>`).join('')}</optgroup>`).join('');
+  }
+
+  function resumoCanal(f, canal) {
+    const r = store.fichaCalc(f, canal);
+    const S = store.get();
+    const tres = calc.tresPrecos(r, S.cfg.metaMargem);
+    const linha = (rot, v, cls = '') => `<div class="linha ${cls}"><span>${rot}</span><span>${v}</span></div>`;
+    return `
+      ${r.valido ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem">${seloStatus(r)}<span class="small muted">CMV <b class="num">${fmt.pct(r.cmvPct)}</b></span></div>` : '<p class="small muted" style="margin:0">Sem preço neste canal. Informe um preço ou escolha uma sugestão.</p>'}
+      ${linha('Ingredientes (porção)', fmt.brl(r.ingredientes))}
+      ${linha('Embalagens', fmt.brl(r.embalagens))}
+      ${linha('<b>Custo da ficha (CMV)</b>', `<b>${fmt.brl(r.cmv)}</b>`)}
+      ${r.valido ? `
+      ${linha(`Impostos (${fmt.pct(r.impostoPct, 0)})`, fmt.brl(r.imposto))}
+      ${linha(`${r.rotuloTaxa} (${fmt.pct(r.taxaPct, 0)})`, fmt.brl(r.taxa))}
+      ${r.frete ? linha('Frete absorvido (rateado)', fmt.brl(r.frete)) : ''}
+      ${linha(`Margem de contribuição`, `${fmt.brl(r.mc)} · ${fmt.pct(r.mcPct)}`)}
+      ${linha(`Despesas fixas (${fmt.pct(r.opPct, 0)})`, fmt.brl(r.operacional))}
+      ${linha('<b>Lucro por venda</b>', `<b class="${r.lucro < 0 ? 'cor-ruim' : ''}">${fmt.brl(r.lucro)}</b>`, 'forte')}
+      ${linha('<b>Margem</b>', `<b class="${corMargem(r)}">${fmt.pct(r.margem)}</b>`)}` : ''}
+      <span class="rotulo">Preços sugeridos</span>
+      <div class="precos3">${tres.map(p => `<button type="button" class="preco3 ${p.id === 'ideal' ? 'ideal' : ''}" data-aplicar-preco="${canal}|${p.valor || ''}" ${p.valor ? '' : 'disabled'} title="${esc(p.desc)}"><span class="r">${p.rotulo}</span><span class="v">${p.valor ? fmt.brl(p.valor) : 'inviável'}</span></button>`).join('')}</div>`;
+  }
+
+  function telaEditorFicha(id) {
+    const f = store.ficha(id);
+    if (!f) return { titulo: 'Ficha não encontrada', html: '<div class="card vazio">Esta ficha não existe mais. <a href="#/fichas">Voltar às fichas</a></div>' };
+    const S = store.get();
+    const cats = [...new Set(S.fichas.map(x => x.categoria).filter(Boolean))];
+    const unidadesDe = ins => (calc.UNIDADES[ins ? ins.unidade : 'un'] || []).map(u => u.u);
+
+    const linhaIng = (l, idx) => {
+      const ins = store.insumo(l.insumoId);
+      return `<div class="linha-ing" data-idx="${idx}">
+        <select class="input" data-l="insumoId" aria-label="Ingrediente">${opcoesInsumo(l.insumoId)}</select>
+        <div data-r="Qtd. usada">${campoNum('data-l="qtd" aria-label="Quantidade usada"', l.qtd)}</div>
+        <div data-r="Unidade"><select class="input" data-l="unidade" aria-label="Unidade">${unidadesDe(ins).map(u => `<option ${u === l.unidade ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
+        <div data-r="Perda">${grupo(campoNum('data-l="perda" aria-label="Perda em %"', (l.perda || 0) * 100), { suf: '%' })}</div>
+        <div class="custo" data-r="Custo" data-custo-l="${idx}"></div>
+        <button class="btn btn-fantasma btn-icone" data-rem-l="${idx}" aria-label="Remover ingrediente">✕</button>
+      </div>`;
+    };
+    const linhaEmb = (l, idx) => `<div class="linha-ing linha-emb" data-eidx="${idx}">
+        <select class="input" data-e="insumoId" aria-label="Embalagem">${opcoesInsumo(l.insumoId, 'embalagem')}</select>
+        <div data-r="Qtd.">${campoNum('data-e="qtd" aria-label="Quantidade"', l.qtd)}</div>
+        <div data-r="Usada no"><select class="input" data-e="canal" aria-label="Canal">${[['delivery', 'Delivery'], ['salao', 'Salão'], ['ambos', 'Ambos']].map(([v, n]) => `<option value="${v}" ${v === l.canal ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+        <div class="custo" data-r="Custo" data-custo-e="${idx}"></div>
+        <button class="btn btn-fantasma btn-icone" data-rem-e="${idx}" aria-label="Remover embalagem">✕</button>
+      </div>`;
+
+    return {
+      titulo: `<a href="#/fichas" class="btn btn-fantasma btn-icone" aria-label="Voltar às fichas">←</a> Ficha técnica`,
+      topo: `<span class="salvo" id="salvo" aria-live="polite"></span>${f.demo ? '<span class="selo selo-demo">Demonstração</span>' : ''}`,
+      html: `
+      <div class="editor">
+        <div class="grade">
+          <section class="card">
+            <div class="foto-edit">
+              <div id="fotoBox">${fotoHtml(f)}</div>
+              <div class="grade" style="gap:.6rem">
+                <div class="campo"><label for="eNome">Nome do prato</label><input class="input" id="eNome" data-f="nome" value="${esc(f.nome)}"></div>
+                <div class="ferramentas"><label class="btn btn-claro btn-sm">📷 ${f.foto ? 'Trocar foto' : 'Adicionar foto'}<input type="file" accept="image/*" hidden id="eFoto"></label>${f.foto ? '<button class="btn btn-fantasma btn-sm" id="eSemFoto">Remover foto</button>' : ''}</div>
+              </div>
+            </div>
+            <div class="campos" style="margin-top:1rem">
+              <div class="campo"><label for="eCat">Categoria</label><input class="input" id="eCat" data-f="categoria" list="listaCats" value="${esc(f.categoria)}"><datalist id="listaCats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
+              <div class="campo"><label for="eEmoji">Ícone</label><input class="input" id="eEmoji" data-f="emoji" value="${esc(f.emoji || '')}" maxlength="4"></div>
+              <div class="campo"><label for="eRend">Rendimento</label>${grupo(campoNum('id="eRend" data-fn="rendimento"', f.rendimento), { suf: 'porções' })}</div>
+              <div class="campo"><label for="ePorc">Porção</label><input class="input" id="ePorc" data-f="porcaoDesc" value="${esc(f.porcaoDesc || '')}" placeholder="Ex.: 8 peças"></div>
+              <div class="campo largo"><label for="ePeso">Peso final da receita</label>${grupo(campoNum('id="ePeso" data-fn="pesoFinal"', f.pesoFinal), { suf: 'g' })}<span class="ajuda">Opcional. Usado na tabela nutricional (depois do preparo).</span></div>
+              <div class="campo largo"><label for="eVendas">Vendas estimadas por mês</label>${grupo(campoNum('id="eVendas" data-fn="vendasMes"', f.vendasMes), { suf: 'un' })}<span class="ajuda">Opcional. Pondera as médias e o ponto de equilíbrio.</span></div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-titulo"><h2>Ingredientes</h2><span class="small muted">Quantidade usada no prato, já limpa. A perda aumenta a quantidade comprada.</span></div>
+            <div class="linhas-ing" id="linhasIng">
+              <div class="linha-ing cab"><span>Insumo</span><span>Qtd. usada</span><span>Unidade</span><span>Perda</span><span style="text-align:right">Custo</span><span></span></div>
+              ${f.ingredientes.map(linhaIng).join('')}
+            </div>
+            <div class="ferramentas" style="margin-top:.8rem"><button class="btn btn-claro btn-sm" id="addIng">+ Ingrediente</button><button class="btn btn-fantasma btn-sm" id="novoIns">+ Cadastrar insumo novo</button>
+              <span class="esp" style="flex:1"></span><span class="small">Receita inteira: <b class="num" id="totReceita"></b> · por porção: <b class="num" id="totPorcao"></b></span></div>
+          </section>
+
+          <section class="card">
+            <div class="card-titulo"><h2>Embalagens</h2><span class="small muted">Somadas ao custo apenas no canal indicado.</span></div>
+            <div class="linhas-ing" id="linhasEmb">${f.embalagens.map(linhaEmb).join('') || '<p class="small muted" style="margin:0">Nenhuma embalagem.</p>'}</div>
+            <div class="ferramentas" style="margin-top:.8rem"><button class="btn btn-claro btn-sm" id="addEmb">+ Embalagem</button></div>
+          </section>
+
+          <section class="card"><div class="campo"><label for="ePrep">Modo de preparo</label><textarea class="input" id="ePrep" data-f="modoPreparo">${esc(f.modoPreparo || '')}</textarea></div></section>
+
+          <div class="ferramentas nao-imprimir">
+            <a class="btn btn-claro btn-sm" href="#/fichas/${f.id}/imprimir">🖨️ Imprimir ficha</a>
+            <a class="btn btn-claro btn-sm" href="#/nutricao/${f.id}">🥗 Tabela nutricional</a>
+            <button class="btn btn-claro btn-sm" id="duplicar">Duplicar</button>
+            <button class="btn btn-perigo btn-sm" id="excluir">Excluir ficha</button>
+          </div>
+        </div>
+
+        <aside class="editor-res">
+          ${CANAIS.map(([canal, nome]) => `
+          <section class="card canal-res">
+            <div class="card-titulo" style="margin:0"><h2>${nome}</h2></div>
+            <div class="campo"><label for="p_${canal}">Preço de venda</label>${grupo(campoNum(`id="p_${canal}" data-preco="${canal}"`, store.precoCanal(f, canal)), { pre: 'R$' })}</div>
+            <div class="canal-res" id="res_${canal}"></div>
+          </section>`).join('')}
+          <details class="formulas card" style="padding:.8rem 1rem"><summary>Fórmulas e premissas</summary><div class="formula" style="margin-top:.5rem"><ul>
+            <li><code>Qtd. comprada</code> = qtd. usada ÷ (1 − perda)</li>
+            <li><code>Custo da linha</code> = qtd. comprada × preço do insumo (última compra)</li>
+            <li><code>Custo por porção</code> = Σ linhas ÷ rendimento</li>
+            <li><code>CMV</code> = custo por porção + embalagens do canal; <code>CMV %</code> = CMV ÷ preço</li>
+            <li><code>Frete do item</code> = frete absorvido por pedido ÷ itens por pedido (só no delivery)</li>
+            <li><code>Margem de contribuição</code> = preço − CMV − frete do item − preço × (impostos + taxa)</li>
+            <li><code>Lucro</code> = margem de contribuição − preço × despesas fixas %; <code>Margem</code> = lucro ÷ preço</li>
+            <li><code>Sugerido</code> = (CMV + frete) ÷ (1 − impostos − taxa − despesas fixas − margem desejada), arredondado para ,90. Mínimo: lucro zero; ideal: meta de ${n2(S.cfg.metaMargem)}%; alta: meta + 10 pontos.</li>
+          </ul><p class="tiny" style="margin:.4rem 0 0">Premissas atuais: impostos ${n2(S.cfg.impostoPct)}%, cartão ${n2(S.cfg.taxaCartaoPct)}%, aplicativo ${n2(S.cfg.taxaAppPct)}%, frete ${fmt.brl(S.cfg.freteAbsorvido)} por pedido de ${n2(S.cfg.itensPorPedido)} itens, despesas fixas ${n2(S.cfg.custoOperacionalPct)}%. <a href="#/config">Alterar</a></p></div></details>
+        </aside>
+      </div>`,
+      montar(el) {
+        const marcarSalvo = () => { const s = $('#salvo'); if (s) { s.textContent = '✓ Salvo'; setTimeout(() => { if (s) s.textContent = ''; }, 1500); } };
+        const atualizar = () => {
+          f.ingredientes.forEach((l, i) => { const c = $(`[data-custo-l="${i}"]`, el); if (c) { const ins = store.insumo(l.insumoId); c.textContent = ins ? fmt.brl(calc.linha(l, ins).custo) : '—'; } });
+          f.embalagens.forEach((l, i) => { const c = $(`[data-custo-e="${i}"]`, el); if (c) { const ins = store.insumo(l.insumoId); c.textContent = ins ? fmt.brl((ins.preco || 0) * (l.qtd || 0)) : '—'; } });
+          const ci = calc.custoIngredientes(f, store.insumo);
+          $('#totReceita', el).textContent = fmt.brl(ci.total); $('#totPorcao', el).textContent = fmt.brl(ci.porPorcao);
+          CANAIS.forEach(([canal]) => { $('#res_' + canal, el).innerHTML = resumoCanal(f, canal); });
+        };
+        const redesenharIng = () => { $('#linhasIng', el).innerHTML = '<div class="linha-ing cab"><span>Insumo</span><span>Qtd. usada</span><span>Unidade</span><span>Perda</span><span style="text-align:right">Custo</span><span></span></div>' + f.ingredientes.map(linhaIng).join(''); atualizar(); };
+        const redesenharEmb = () => { $('#linhasEmb', el).innerHTML = f.embalagens.map(linhaEmb).join('') || '<p class="small muted" style="margin:0">Nenhuma embalagem.</p>'; atualizar(); };
+        atualizar();
+
+        el.addEventListener('input', e => {
+          const t = e.target;
+          if (t.dataset.f) f[t.dataset.f] = t.value;
+          else if (t.dataset.fn) { const v = fmt.parse(t.value); f[t.dataset.fn] = isFinite(v) ? v : null; }
+          else if (t.dataset.preco) { const v = fmt.parse(t.value); if (t.dataset.preco === 'delivery') f.precoDelivery = isFinite(v) ? v : null; else f.precoSalao = isFinite(v) ? v : null; }
+          else if (t.dataset.l && t.tagName === 'INPUT') { const i = +t.closest('[data-idx]').dataset.idx; const v = fmt.parse(t.value); f.ingredientes[i][t.dataset.l] = t.dataset.l === 'perda' ? (isFinite(v) ? Math.min(v, 95) / 100 : 0) : (isFinite(v) ? v : 0); }
+          else if (t.dataset.e && t.tagName === 'INPUT') { const i = +t.closest('[data-eidx]').dataset.eidx; const v = fmt.parse(t.value); f.embalagens[i].qtd = isFinite(v) ? v : 0; }
+          else return;
+          if (t.dataset.f === 'emoji' && !f.foto) $('#fotoBox', el).innerHTML = fotoHtml(f);
+          atualizar(); salvarDepois(marcarSalvo);
+        });
+        el.addEventListener('change', e => {
+          const t = e.target;
+          if (t.dataset.l && t.tagName === 'SELECT') {
+            const i = +t.closest('[data-idx]').dataset.idx; const l = f.ingredientes[i];
+            l[t.dataset.l] = t.value;
+            if (t.dataset.l === 'insumoId') { const ins = store.insumo(t.value); l.unidade = unidadePadrao(ins ? ins.unidade : 'un'); redesenharIng(); }
+            else atualizar();
+            salvarDepois(marcarSalvo);
+          }
+          if (t.dataset.e && t.tagName === 'SELECT') { const i = +t.closest('[data-eidx]').dataset.eidx; f.embalagens[i][t.dataset.e] = t.value; atualizar(); salvarDepois(marcarSalvo); }
+          if (t.id === 'eFoto' && t.files[0]) {
+            A.lerFoto(t.files[0]).then(url => { f.foto = url; if (store.save()) { toast('Foto adicionada.'); A.render(); } }).catch(() => toast('Não foi possível ler essa imagem.', 'aviso'));
+          }
+        });
+        el.addEventListener('click', async e => {
+          const t = e.target.closest('button'); if (!t) return;
+          if (t.dataset.remL != null) { f.ingredientes.splice(+t.dataset.remL, 1); redesenharIng(); salvarDepois(marcarSalvo); }
+          if (t.dataset.remE != null) { f.embalagens.splice(+t.dataset.remE, 1); redesenharEmb(); salvarDepois(marcarSalvo); }
+          if (t.dataset.aplicarPreco) { const [canal, v] = t.dataset.aplicarPreco.split('|'); if (canal === 'delivery') f.precoDelivery = +v; else f.precoSalao = +v; $('#p_' + canal, el).value = n2(+v); atualizar(); salvarDepois(marcarSalvo); }
+          if (t.id === 'addIng') { f.ingredientes.push({ insumoId: '', qtd: 0, unidade: 'g', perda: 0 }); redesenharIng(); const sels = $$('#linhasIng select[data-l="insumoId"]', el); sels[sels.length - 1].focus(); }
+          if (t.id === 'addEmb') { f.embalagens.push({ insumoId: '', qtd: 1, canal: 'delivery' }); redesenharEmb(); }
+          if (t.id === 'novoIns') { const ins = await FT.app.editarInsumo(); if (ins) { f.ingredientes.push({ insumoId: ins.id, qtd: 0, unidade: unidadePadrao(ins.unidade), perda: 0 }); store.save(); redesenharIng(); toast(`Insumo ${esc(ins.nome)} cadastrado.`); } }
+          if (t.id === 'eSemFoto') { f.foto = null; store.save(); A.render(); }
+          if (t.id === 'duplicar') { const c = JSON.parse(JSON.stringify(f)); c.id = store.uid('fic'); c.nome = f.nome + ' (cópia)'; delete c.demo; store.upsert('fichas', c); toast('Ficha duplicada.'); ir('fichas/' + c.id); }
+          if (t.id === 'excluir') {
+            const combos = store.get().combos.filter(c => c.itens.some(i => i.fichaId === f.id));
+            if (await confirmar('Excluir ficha?', `<b>${esc(f.nome)}</b> será apagada.${combos.length ? ` Ela também sairá de ${combos.length} combo(s).` : ''}`, 'Excluir', 'btn-perigo')) {
+              combos.forEach(c => { c.itens = c.itens.filter(i => i.fichaId !== f.id); });
+              store.remove('fichas', f.id); toast('Ficha excluída.'); ir('fichas');
+            }
+          }
+        });
+      }
+    };
+  }
+
+  /* =================== FICHA: IMPRESSÃO =================== */
+  function telaImprimirFicha(id) {
+    const f = store.ficha(id); if (!f) return { titulo: 'Ficha não encontrada', html: '' };
+    const S = store.get();
+    const rs = store.fichaCalc(f, 'salao'), rd = store.fichaCalc(f, 'delivery');
+    const res = (r, nome) => `<div class="card"><h3>${nome}</h3><table class="tabela num"><tbody>
+      <tr><td>Preço de venda</td><td class="dir">${fmt.brl(r.preco)}</td></tr><tr><td>Custo da ficha (CMV)</td><td class="dir">${fmt.brl(r.cmv)}</td></tr>
+      <tr><td>CMV %</td><td class="dir">${fmt.pct(r.cmvPct)}</td></tr><tr><td>Lucro por venda</td><td class="dir">${fmt.brl(r.lucro)}</td></tr><tr><td>Margem</td><td class="dir"><b>${fmt.pct(r.margem)}</b></td></tr></tbody></table></div>`;
+    return {
+      titulo: `<a href="#/fichas/${f.id}" class="btn btn-fantasma btn-icone" aria-label="Voltar">←</a> Imprimir ficha`,
+      topo: '<button class="btn btn-primario btn-sm" onclick="window.print()">🖨️ Imprimir ou salvar PDF</button>',
+      html: `<div class="grade">
+        <section class="card">
+          <div class="relatorio-cab"><div><span class="small muted">${esc(S.cfg.negocio)} · Ficha técnica</span><h2 style="margin:.2rem 0">${esc(f.nome)}</h2><span class="small">${esc(f.categoria || '')} · Rendimento: ${n2(f.rendimento)} porção(ões) · ${esc(f.porcaoDesc || '')}${f.pesoFinal ? ` · Peso final: ${n2(f.pesoFinal)} g` : ''}</span></div><span class="small muted">Emitida em ${new Date().toLocaleDateString('pt-BR')}${f.demo ? ' · DADOS DE DEMONSTRAÇÃO' : ''}</span></div>
+          <div class="tabela-wrap" style="margin-top:1rem"><table class="tabela num"><thead><tr><th>Ingrediente</th><th class="dir">Qtd. usada</th><th class="dir">Perda</th><th class="dir">Qtd. comprada</th><th class="dir">Preço</th><th class="dir">Custo</th></tr></thead><tbody>
+            ${f.ingredientes.map(l => { const i = store.insumo(l.insumoId); if (!i) return ''; const c = calc.linha(l, i); const fat = calc.fator(i.unidade, l.unidade); return `<tr><td>${esc(i.nome)}</td><td class="dir">${n2(l.qtd)} ${l.unidade}</td><td class="dir">${fmt.pct(l.perda, 0)}</td><td class="dir">${fmt.num(c.qBruta / fat, 1)} ${l.unidade}</td><td class="dir">${fmt.brl(i.preco)}/${i.unidade}</td><td class="dir">${fmt.brl(c.custo)}</td></tr>`; }).join('')}
+            <tr><td colspan="5"><b>Total da receita</b></td><td class="dir"><b>${fmt.brl(rs.ingredientesTotal)}</b></td></tr>
+            <tr><td colspan="5">Por porção</td><td class="dir">${fmt.brl(rs.ingredientes)}</td></tr></tbody></table></div>
+          ${f.embalagens.length ? `<h3 style="margin-top:1rem">Embalagens</h3><table class="tabela num"><tbody>${f.embalagens.map(l => { const i = store.insumo(l.insumoId); return i ? `<tr><td>${esc(i.nome)}</td><td>${l.canal === 'ambos' ? 'Salão e delivery' : nomeCanal(l.canal)}</td><td class="dir">${n2(l.qtd)} un</td><td class="dir">${fmt.brl(i.preco * l.qtd)}</td></tr>` : ''; }).join('')}</tbody></table>` : ''}
+          ${f.modoPreparo ? `<h3 style="margin-top:1rem">Modo de preparo</h3><p>${esc(f.modoPreparo)}</p>` : ''}
+        </section>
+        <div class="grade g2">${res(rs, 'Salão')}${rd.vende ? res(rd, 'Delivery') : ''}</div>
+        <p class="tiny muted">Premissas: impostos ${n2(S.cfg.impostoPct)}%, cartão ${n2(S.cfg.taxaCartaoPct)}%, aplicativo ${n2(S.cfg.taxaAppPct)}%, frete absorvido ${fmt.brl(S.cfg.freteAbsorvido)} por pedido (${n2(S.cfg.itensPorPedido)} itens em média), despesas fixas ${n2(S.cfg.custoOperacionalPct)}% da venda.</p>
+      </div>`
+    };
+  }
+
+  /* =================== CARDÁPIO =================== */
+  const filtroCard = { canal: 'salao', categoria: '', abaixo: false, ordem: 'margem', busca: '' };
+  telas.cardapio = () => {
+    const S = store.get();
+    const cats = [...new Set(S.fichas.map(f => f.categoria).filter(Boolean))].sort();
+    return {
+      titulo: 'Cardápio',
+      html: `
+      <div class="ferramentas">
+        <div class="segmentado" role="group" aria-label="Canal">${CANAIS.map(([c, n]) => `<button type="button" data-canal="${c}" aria-pressed="${filtroCard.canal === c}">${n}</button>`).join('')}</div>
+        <input class="input busca" type="search" placeholder="Buscar prato" aria-label="Buscar prato" id="cBusca" value="${esc(filtroCard.busca)}">
+        <select class="input" style="width:auto" id="cCat" aria-label="Categoria"><option value="">Todas as categorias</option>${cats.map(c => `<option ${c === filtroCard.categoria ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+        <select class="input" style="width:auto" id="cOrdem" aria-label="Ordenar"><option value="margem">Menor margem primeiro</option><option value="lucro">Maior lucro primeiro</option><option value="nome">Nome</option></select>
+        <label class="small" style="display:flex;gap:.4rem;align-items:center;min-height:44px"><input type="checkbox" id="cAbaixo" ${filtroCard.abaixo ? 'checked' : ''}> Só abaixo da meta (${n2(S.cfg.metaMargem)}%)</label>
+      </div>
+      <div class="cardapio" id="cardGrid"></div>`,
+      manterScroll: false,
+      montar(el) {
+        $('#cOrdem', el).value = filtroCard.ordem;
+        const desenhar = () => {
+          const q = filtroCard.busca.toLowerCase();
+          let itens = S.fichas.map(f => ({ f, r: store.fichaCalc(f, filtroCard.canal) }))
+            .filter(x => (!q || x.f.nome.toLowerCase().includes(q)) && (!filtroCard.categoria || x.f.categoria === filtroCard.categoria) && (!filtroCard.abaixo || x.r.abaixoMeta));
+          itens.sort(filtroCard.ordem === 'nome' ? (a, b) => a.f.nome.localeCompare(b.f.nome, 'pt-BR') : filtroCard.ordem === 'lucro' ? (a, b) => (b.r.lucro || -1e9) - (a.r.lucro || -1e9) : (a, b) => (a.r.valido ? a.r.margem : 9) - (b.r.valido ? b.r.margem : 9));
+          $('#cardGrid', el).innerHTML = itens.length ? itens.map(({ f, r }) => `
+            <article class="card prato ${r.prejuizo ? 'ruim' : r.abaixoMeta ? 'abaixo' : ''}">
+              <div style="position:relative">${fotoHtml(f)}<span class="selo-sobre">${seloStatus(r)}</span>
+                <label class="btn btn-claro btn-sm trocar" title="Trocar foto">📷<span class="sr-only">Foto de ${esc(f.nome)}</span><input type="file" accept="image/*" hidden data-foto="${f.id}"></label></div>
+              <div><h3>${esc(f.nome)}</h3><span class="small muted">${esc(f.categoria || '')} · ${esc(f.porcaoDesc || '')}</span></div>
+              <div class="preco">${r.vende ? fmt.brl(r.preco) : '<span class="small muted">Sem preço no ' + nomeCanal(filtroCard.canal).toLowerCase() + '</span>'}</div>
+              <div class="mets num"><div><span class="muted">Custo</span><b>${fmt.brl(r.cmv)}</b></div><div><span class="muted">Lucro</span><b class="${r.lucro < 0 ? 'cor-ruim' : ''}">${fmt.brl(r.lucro)}</b></div>
+                <div><span class="muted">Margem</span><b class="${corMargem(r)}">${fmt.pct(r.margem)}</b></div><div><span class="muted">CMV</span><b>${fmt.pct(r.cmvPct)}</b></div></div>
+              ${r.abaixoMeta && r.sugeridoMeta ? `<div class="small" style="background:var(--atencao-bg);color:var(--atencao);border-radius:10px;padding:.45rem .6rem">Para a meta: <b>${fmt.brl(r.sugeridoMeta)}</b></div>` : ''}
+              <div class="rod"><a class="btn btn-claro btn-sm" href="#/fichas/${f.id}" style="flex:1">Editar ficha</a>${r.abaixoMeta && r.sugeridoMeta ? `<button class="btn btn-primario btn-sm" data-aplicar="${f.id}|${r.sugeridoMeta}">Aplicar</button>` : ''}</div>
+            </article>`).join('') : '<div class="card vazio" style="grid-column:1/-1"><div class="ic">🍽️</div>Nenhum prato com esses filtros.</div>';
+        };
+        desenhar();
+        el.addEventListener('click', e => {
+          const c = e.target.closest('[data-canal]'); if (c) { filtroCard.canal = c.dataset.canal; $$('[data-canal]', el).forEach(b => b.setAttribute('aria-pressed', b === c)); desenhar(); }
+          const ap = e.target.closest('[data-aplicar]');
+          if (ap) { const [id, v] = ap.dataset.aplicar.split('|'); const f = store.ficha(id); if (filtroCard.canal === 'delivery') f.precoDelivery = +v; else f.precoSalao = +v; store.save(); toast(`${esc(f.nome)}: novo preço ${fmt.brl(+v)}.`); desenhar(); }
+        });
+        el.addEventListener('change', e => {
+          const t = e.target;
+          if (t.id === 'cCat') { filtroCard.categoria = t.value; desenhar(); }
+          if (t.id === 'cOrdem') { filtroCard.ordem = t.value; desenhar(); }
+          if (t.id === 'cAbaixo') { filtroCard.abaixo = t.checked; desenhar(); }
+          if (t.dataset.foto && t.files[0]) { const f = store.ficha(t.dataset.foto); A.lerFoto(t.files[0]).then(url => { f.foto = url; if (store.save()) { toast('Foto atualizada.'); desenhar(); } }).catch(() => toast('Não foi possível ler essa imagem.', 'aviso')); }
+        });
+        $('#cBusca', el).oninput = e => { filtroCard.busca = e.target.value; desenhar(); };
+      }
+    };
+  };
+
+  /* =================== COMBOS =================== */
+  function resumoCombo(cb, canal) {
+    const r = store.comboCalc(cb, canal);
+    const l = (rot, v, cls = '') => `<div class="linha ${cls}"><span>${rot}</span><span>${v}</span></div>`;
+    return { r, html: `
+      ${l('Itens comprados separados', fmt.brl(r.avulso))}
+      ${l('Preço do combo', `<b>${fmt.brl(r.preco)}</b>`)}
+      ${r.vende && r.desconto != null ? `<div class="economia">${r.desconto >= 0 ? `Cliente economiza ${fmt.brl(r.desconto)} (${fmt.pct(r.descontoPct)} de desconto)` : `Combo ${fmt.brl(-r.desconto)} mais caro que os itens separados`}</div>` : ''}
+      ${l('Custo do combo (CMV)', fmt.brl(r.cmv))}
+      ${r.valido ? `${l(`Impostos e ${r.rotuloTaxa.toLowerCase()}`, fmt.brl(r.imposto + r.taxa))}${r.frete ? l('Frete absorvido', fmt.brl(r.frete)) : ''}${l('Despesas fixas', fmt.brl(r.operacional))}
+      ${l('<b>Lucro por combo</b>', `<b class="${r.lucro < 0 ? 'cor-ruim' : ''}">${fmt.brl(r.lucro)}</b>`, 'forte')}${l('<b>Margem que sobra</b>', `<b class="${corMargem(r)}">${fmt.pct(r.margem)}</b>`)}
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">${seloStatus(r)}${r.sugeridoMeta ? `<button class="btn btn-claro btn-sm" data-aplicar-combo="${canal}|${r.sugeridoMeta}">Preço p/ meta: ${fmt.brl(r.sugeridoMeta)}</button>` : ''}</div>` : '<p class="small muted">Informe o preço do combo neste canal.</p>'}
+      ${r.faltaPreco ? '<p class="small cor-atencao">Algum item não tem preço neste canal; o preço avulso pode estar subestimado.</p>' : ''}` };
+  }
+
+  telas.combos = (params) => {
+    const S = store.get();
+    if (params[0]) return telaEditorCombo(params[0]);
+    return {
+      titulo: 'Combos',
+      topo: '<button class="btn btn-primario btn-sm" id="novoCombo">+ Novo combo</button>',
+      html: S.combos.length ? `<div class="grade g2">${S.combos.map(cb => {
+        const rs = store.comboCalc(cb, 'salao'), rd = store.comboCalc(cb, 'delivery');
+        return `<a class="card" href="#/combos/${cb.id}" style="text-decoration:none;color:inherit;display:grid;gap:.6rem">
+          <div class="card-titulo" style="margin:0"><h2>${cb.emoji || '🎁'} ${esc(cb.nome)}</h2>${cb.demo ? '<span class="selo selo-demo">Demo</span>' : ''}</div>
+          <div class="small muted">${cb.itens.map(i => { const f = store.ficha(i.fichaId); return f ? `${i.qtd}× ${esc(f.nome)}` : ''; }).filter(Boolean).join(' · ')}</div>
+          <div class="comparativo num small">${[[rs, 'Salão'], [rd, 'Delivery']].map(([r, n]) => `<div class="card" style="padding:.7rem;box-shadow:none;background:var(--fundo)"><b>${n}</b><div>${fmt.brl(r.preco)} <span class="muted">(avulso ${fmt.brl(r.avulso)})</span></div><div>Economia: <b>${r.desconto != null ? fmt.brl(r.desconto) : '—'}</b></div><div>Margem: <b class="${corMargem(r)}">${fmt.pct(r.margem)}</b></div></div>`).join('')}</div>
+        </a>`;
+      }).join('')}</div>` : '<div class="card vazio"><div class="ic">🎁</div>Nenhum combo ainda. Junte pratos e veja a margem que sobra.</div>',
+      montar() {
+        $('#novoCombo').onclick = () => { const cb = { id: store.uid('cmb'), nome: 'Novo combo', emoji: '🎁', itens: [], precoSalao: null, precoDelivery: null }; store.upsert('combos', cb); ir('combos/' + cb.id); };
+      }
+    };
+  };
+
+  function telaEditorCombo(id) {
+    const S = store.get(); const cb = S.combos.find(c => c.id === id);
+    if (!cb) return { titulo: 'Combo não encontrado', html: '<div class="card vazio"><a href="#/combos">Voltar</a></div>' };
+    const linhaItem = (it, i) => { const f = store.ficha(it.fichaId); return `<div class="combo-item" data-i="${i}">
+      <select class="input" data-c="fichaId" aria-label="Prato"><option value="">Escolha…</option>${S.fichas.map(x => `<option value="${x.id}" ${x.id === it.fichaId ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>
+      ${grupo(campoNum('data-c="qtd" aria-label="Quantidade"', it.qtd), { suf: '×' })}
+      <span class="small muted so-desktop num">${f ? `${fmt.brl(f.precoSalao)} / ${fmt.brl(f.precoDelivery)}` : ''}</span>
+      <button class="btn btn-fantasma btn-icone" data-rem="${i}" aria-label="Remover item">✕</button></div>`; };
+    return {
+      titulo: `<a href="#/combos" class="btn btn-fantasma btn-icone" aria-label="Voltar aos combos">←</a> Combo`,
+      topo: '<span class="salvo" id="salvo"></span>',
+      html: `<div class="editor">
+        <div class="grade">
+          <section class="card"><div class="campos"><div class="campo largo"><label for="cbNome">Nome do combo</label><input class="input" id="cbNome" value="${esc(cb.nome)}"></div><div class="campo"><label for="cbEmoji">Ícone</label><input class="input" id="cbEmoji" value="${esc(cb.emoji || '🎁')}" maxlength="4"></div></div></section>
+          <section class="card"><div class="card-titulo"><h2>Itens do combo</h2><span class="small muted">Preço avulso salão / delivery</span></div>
+            <div class="combo-itens" id="cbItens">${cb.itens.map(linhaItem).join('')}</div>
+            <div class="ferramentas" style="margin-top:.8rem"><button class="btn btn-claro btn-sm" id="cbAdd">+ Adicionar prato</button></div></section>
+          <div class="ferramentas"><button class="btn btn-perigo btn-sm" id="cbExcluir">Excluir combo</button></div>
+          <details class="formulas card" style="padding:.8rem 1rem"><summary>Fórmulas</summary><div class="formula" style="margin-top:.5rem"><ul>
+            <li><code>Preço avulso</code> = Σ (preço de cada prato no canal × quantidade)</li>
+            <li><code>Economia do cliente</code> = preço avulso − preço do combo; <code>desconto %</code> = economia ÷ preço avulso</li>
+            <li><code>Custo do combo</code> = Σ (CMV de cada prato no canal, com as embalagens dele × quantidade)</li>
+            <li><code>Margem</code> = (preço do combo − custo − frete − preço × (impostos + taxa + despesas fixas)) ÷ preço do combo. O frete entra uma vez por combo.</li>
+          </ul></div></details>
+        </div>
+        <aside class="editor-res">${CANAIS.map(([canal, nome]) => `
+          <section class="card canal-res"><div class="card-titulo" style="margin:0"><h2>${nome}</h2></div>
+            <div class="campo"><label for="cp_${canal}">Preço do combo</label>${grupo(campoNum(`id="cp_${canal}" data-cpreco="${canal}"`, canal === 'delivery' ? cb.precoDelivery : cb.precoSalao), { pre: 'R$' })}</div>
+            <div class="canal-res" id="cres_${canal}"></div></section>`).join('')}</aside>
+      </div>`,
+      montar(el) {
+        const marcar = () => { const s = $('#salvo'); if (s) { s.textContent = '✓ Salvo'; setTimeout(() => { s.textContent = ''; }, 1500); } };
+        const atualizar = () => CANAIS.forEach(([c]) => { $('#cres_' + c, el).innerHTML = resumoCombo(cb, c).html; });
+        const redesenhar = () => { $('#cbItens', el).innerHTML = cb.itens.map(linhaItem).join(''); atualizar(); };
+        atualizar();
+        el.addEventListener('input', e => {
+          const t = e.target;
+          if (t.id === 'cbNome') cb.nome = t.value; else if (t.id === 'cbEmoji') cb.emoji = t.value;
+          else if (t.dataset.cpreco) { const v = fmt.parse(t.value); cb[t.dataset.cpreco === 'delivery' ? 'precoDelivery' : 'precoSalao'] = isFinite(v) ? v : null; }
+          else if (t.dataset.c === 'qtd') { const v = fmt.parse(t.value); cb.itens[+t.closest('[data-i]').dataset.i].qtd = isFinite(v) ? v : 0; }
+          else return;
+          atualizar(); salvarDepois(marcar);
+        });
+        el.addEventListener('change', e => { if (e.target.dataset.c === 'fichaId') { cb.itens[+e.target.closest('[data-i]').dataset.i].fichaId = e.target.value; redesenhar(); salvarDepois(marcar); } });
+        el.addEventListener('click', async e => {
+          const t = e.target.closest('button'); if (!t) return;
+          if (t.id === 'cbAdd') { cb.itens.push({ fichaId: '', qtd: 1 }); redesenhar(); }
+          if (t.dataset.rem != null) { cb.itens.splice(+t.dataset.rem, 1); redesenhar(); salvarDepois(marcar); }
+          if (t.dataset.aplicarCombo) { const [c, v] = t.dataset.aplicarCombo.split('|'); cb[c === 'delivery' ? 'precoDelivery' : 'precoSalao'] = +v; $('#cp_' + c, el).value = n2(+v); atualizar(); salvarDepois(marcar); }
+          if (t.id === 'cbExcluir' && await confirmar('Excluir combo?', `<b>${esc(cb.nome)}</b> será apagado.`, 'Excluir', 'btn-perigo')) { store.remove('combos', cb.id); ir('combos'); }
+        });
+      }
+    };
+  }
+})();

@@ -1,0 +1,286 @@
+/* Ficha Técnica 360 · Site público: menu, demonstração interativa e recursos calculados ao vivo */
+(function () {
+  const { fmt, calc, store, demo } = FT;
+  const $ = (s, el = document) => el.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const n2 = v => fmt.num(v, v % 1 === 0 ? 0 : 2);
+
+  /* Cores da composição do preço (validadas para daltonismo nos pares vizinhos) */
+  const CORES = { ing: '#1D5FBF', emb: '#8DB3EC', imp: '#6B7A93', taxa: '#C08A12', frete: '#F1D27C', op: '#0B2A55', sobra: '#157A4B' };
+
+  /* ---------- Menu e diálogo ---------- */
+  const menuBtn = $('#menuBtn'), nav = $('#nav');
+  menuBtn.addEventListener('click', () => {
+    const aberto = nav.classList.toggle('aberto');
+    menuBtn.setAttribute('aria-expanded', aberto);
+    menuBtn.textContent = aberto ? '✕' : '☰';
+  });
+  nav.addEventListener('click', e => { if (e.target.closest('a')) { nav.classList.remove('aberto'); menuBtn.setAttribute('aria-expanded', false); menuBtn.textContent = '☰'; } });
+  const dlg = $('#dlgConta');
+  document.querySelectorAll('[data-abrir-conta]').forEach(b => b.addEventListener('click', () => { nav.classList.remove('aberto'); dlg.showModal(); }));
+
+  /* ---------- Dados de demonstração em memória (não altera nada salvo no app) ---------- */
+  const S = store.emMemoria('sushi');
+  const cfg = S.cfg;
+  const uramaki = S.fichas[0];
+
+  function composicao(r) {
+    return [
+      { k: 'ing', rot: 'Ingredientes', v: r.ingredientes },
+      { k: 'emb', rot: 'Embalagens', v: r.embalagens },
+      { k: 'imp', rot: 'Impostos (' + fmt.pct(r.impostoPct, 0) + ')', v: r.imposto },
+      { k: 'taxa', rot: r.rotuloTaxa + ' (' + fmt.pct(r.taxaPct, 0) + ')', v: r.taxa },
+      { k: 'frete', rot: 'Frete absorvido (parte do item)', v: r.frete },
+      { k: 'op', rot: 'Despesas fixas (' + fmt.pct(r.opPct, 0) + ')', v: r.operacional }
+    ].filter(x => x.v > 0.004);
+  }
+  function barra(r) {
+    const partes = composicao(r);
+    const sobra = Math.max(r.lucro, 0);
+    const total = partes.reduce((s, p) => s + p.v, 0) + sobra;
+    return '<div class="barra-preco" role="img" aria-label="Composição do preço">' +
+      partes.map(p => `<span style="width:${p.v / total * 100}%;background:${CORES[p.k]}" title="${esc(p.rot)}: ${fmt.brl(p.v)}"></span>`).join('') +
+      (sobra > 0 ? `<span style="width:${sobra / total * 100}%;background:${CORES.sobra}" title="Sobra: ${fmt.brl(sobra)}"></span>` : '') + '</div>';
+  }
+
+  /* ---------- Hero: para onde vai o preço ---------- */
+  let canalHero = 'delivery';
+  function renderHero() {
+    const r = store.fichaCalc(uramaki, canalHero);
+    const st = store.status(r);
+    $('#heroComanda').innerHTML = `
+      <span class="selo-360">EXEMPLO · 360°</span>
+      <div class="comanda-cab">
+        <div class="foto-prato"><span class="prato-base"></span><span class="emoji" aria-hidden="true">${uramaki.emoji}</span></div>
+        <div><h3>${esc(uramaki.nome)}</h3><span class="muted small">Preço no ${canalHero === 'delivery' ? 'delivery' : 'salão'}: <b class="num">${fmt.brl(r.preco)}</b></span></div>
+      </div>
+      <div class="segmentado" role="group" aria-label="Canal" style="margin-bottom:.8rem">
+        <button type="button" data-canal="salao" aria-pressed="${canalHero === 'salao'}">Salão</button>
+        <button type="button" data-canal="delivery" aria-pressed="${canalHero === 'delivery'}">Delivery</button>
+      </div>
+      <ul class="comanda-linhas num">
+        ${composicao(r).map(p => `<li><span><i style="background:${CORES[p.k]}"></i>${esc(p.rot)}</span><span>− ${fmt.brl(p.v)}</span></li>`).join('')}
+        <li class="total"><span><i style="background:${CORES.sobra}"></i>Sobra para você</span><span class="${r.lucro < 0 ? 'cor-ruim' : 'cor-ok'}">${fmt.brl(r.lucro)}</span></li>
+      </ul>
+      ${barra(r)}
+      <div class="comanda-rodape">
+        <span class="small">Margem <b class="num">${fmt.pct(r.margem)}</b> · CMV <b class="num">${fmt.pct(r.cmvPct)}</b></span>
+        <span class="selo selo-${st.id}"><span aria-hidden="true">${st.icone}</span>${st.rotulo}</span>
+      </div>
+      <p class="tiny muted" style="margin:.7rem 0 0">Valores de demonstração. Meta de margem: ${cfg.metaMargem}%.</p>`;
+  }
+  $('#heroComanda').addEventListener('click', e => { const b = e.target.closest('[data-canal]'); if (b) { canalHero = b.dataset.canal; renderHero(); } });
+  renderHero();
+
+  /* ---------- Custos ocultos ---------- */
+  (function () {
+    const sal = S.insumos.find(i => i.nome.startsWith('Salmão'));
+    const linhaSal = uramaki.ingredientes.find(l => l.insumoId === sal.id);
+    const limpo = sal.preco / (1 - linhaSal.perda);
+    const rs = store.fichaCalc(uramaki, 'salao'), rd = store.fichaCalc(uramaki, 'delivery');
+    const v = store.variacao(sal.id);
+    const usam = store.fichasQueUsam(sal.id).length;
+    $('#custosOcultos').innerHTML = `
+      <article class="card oculto"><span class="selo selo-azul">Perda e rendimento</span>
+        <h3>O peixe inteiro não vira todo prato</h3>
+        <div class="grande">${fmt.brl(sal.preco)}<span class="seta">→</span>${fmt.brl(limpo)}</div>
+        <p class="small muted">Preço do quilo comprado e do quilo limpo, com ${fmt.pct(linhaSal.perda, 0)} de aproveitamento perdido na limpeza.</p></article>
+      <article class="card oculto"><span class="selo selo-azul">Canal de venda</span>
+        <h3>O mesmo prato, duas margens</h3>
+        <div class="grande">${fmt.pct(rs.margem)}<span class="seta">×</span>${fmt.pct(rd.margem)}</div>
+        <p class="small muted">Margem no salão e no delivery, depois de taxa do aplicativo, embalagem e frete.</p></article>
+      <article class="card oculto"><span class="selo selo-azul">Aumento do fornecedor</span>
+        <h3>O custo muda antes do cardápio</h3>
+        <div class="grande">${v ? '+' + fmt.pct(v.pct) : '—'}</div>
+        <p class="small muted">Alta do salmão na última compra. ${usam} ficha${usam === 1 ? '' : 's'} recalculada${usam === 1 ? '' : 's'} na hora, com aviso no painel.</p></article>`;
+  })();
+
+  /* ---------- Demonstração interativa ---------- */
+  const SEGS_DEMO = [['sushi', 'Sushi'], ['pizza', 'Pizza'], ['lanches', 'Lanches'], ['marmitas', 'Marmitas']];
+  const D = { seg: 'sushi', canal: 'salao', cfg: Object.assign({}, demo.CFG_PADRAO) };
+
+  function carregarDemo(seg) {
+    const kit = demo.KITS[seg];
+    const est = FT.demo.montar(seg);
+    const f = est.fichas[0];
+    const ins = id => est.insumos.find(x => x.id === id);
+    D.seg = seg;
+    D.nome = f.nome; D.emoji = f.emoji; D.rendimento = f.rendimento; D.porcao = f.porcaoDesc;
+    D.precoSalao = f.precoSalao; D.precoDelivery = f.precoDelivery;
+    D.linhas = f.ingredientes.map(l => { const i = ins(l.insumoId); return { nome: i.nome, base: i.unidade, unidade: l.unidade, qtd: l.qtd, perda: Math.round(l.perda * 100), preco: i.preco }; });
+    D.embDelivery = f.embalagens.reduce((s, e) => s + ins(e.insumoId).preco * e.qtd, 0);
+    D.embSalao = f.embalagens.filter(e => e.canal === 'ambos').reduce((s, e) => s + ins(e.insumoId).preco * e.qtd, 0);
+    void kit;
+  }
+
+  function calcularDemo() {
+    const insumos = D.linhas.map((l, idx) => ({ id: idx, unidade: l.base, preco: l.preco }));
+    const ficha = { rendimento: D.rendimento, ingredientes: D.linhas.map((l, idx) => ({ insumoId: idx, qtd: l.qtd, unidade: l.unidade, perda: (l.perda || 0) / 100 })) };
+    const ing = calc.custoIngredientes(ficha, id => insumos[id]);
+    const emb = D.canal === 'delivery' ? D.embDelivery : D.embSalao;
+    const preco = D.canal === 'delivery' ? D.precoDelivery : D.precoSalao;
+    const r = calc.resultado({ preco, cmv: ing.porPorcao + emb, cfg: D.cfg, canal: D.canal });
+    r.ingredientes = ing.porPorcao; r.embalagens = emb;
+    r.linhas = D.linhas.map((l, idx) => calc.linha(ficha.ingredientes[idx], insumos[idx]).custo);
+    return r;
+  }
+
+  const campoNum = (attr, val, extra = '') => `<input class="input num" inputmode="decimal" ${attr} value="${esc(n2(val))}" ${extra}>`;
+
+  function renderDemo() {
+    const base = { kg: 'kg', L: 'L', un: 'un' };
+    $('#demoApp').innerHTML = `
+      <div class="demo-topo">
+        <div class="segmentado" role="group" aria-label="Tipo de cozinha">${SEGS_DEMO.map(([id, n]) => `<button type="button" data-seg="${id}" aria-pressed="${D.seg === id}">${n}</button>`).join('')}</div>
+        <span class="selo selo-demo">Dados de demonstração</span>
+      </div>
+      <div class="demo-grid">
+        <div class="card">
+          <div class="card-titulo"><h3>${D.emoji} ${esc(D.nome)}</h3><span class="muted small">Rende ${esc(D.porcao)}</span></div>
+          <div class="tabela-wrap">
+            <table class="demo-ing">
+              <thead><tr><th>Ingrediente</th><th>Qtd. usada</th><th>Perda</th><th>Preço de compra</th><th class="dir">Custo</th></tr></thead>
+              <tbody>${D.linhas.map((l, i) => `
+                <tr>
+                  <td class="nome">${esc(l.nome)}</td>
+                  <td data-r="Qtd. usada"><div class="input-grupo q">${campoNum(`data-i="${i}" data-k="qtd" aria-label="Quantidade de ${esc(l.nome)}"`, l.qtd)}<span class="sufixo">${l.unidade}</span></div></td>
+                  <td data-r="Perda"><div class="input-grupo p">${campoNum(`data-i="${i}" data-k="perda" aria-label="Perda de ${esc(l.nome)} em %"`, l.perda)}<span class="sufixo">%</span></div></td>
+                  <td data-r="Preço/${base[l.base]}"><div class="input-grupo r"><span class="prefixo">R$</span>${campoNum(`data-i="${i}" data-k="preco" aria-label="Preço de compra de ${esc(l.nome)} por ${l.base}"`, l.preco)}</div><span class="unid">por ${base[l.base]}</span></td>
+                  <td class="dir num" data-r="Custo" data-custo="${i}"></td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+          <div class="demo-campos">
+            <div class="campo"><label for="dRend">Rendimento (porções)</label>${campoNum('id="dRend" data-k="rendimento"', D.rendimento)}</div>
+            <div class="campo"><label for="dEmbD">Embalagens no delivery</label><div class="input-grupo"><span class="prefixo">R$</span>${campoNum('id="dEmbD" data-k="embDelivery"', D.embDelivery)}</div></div>
+            <div class="campo"><label for="dMeta">Meta de margem</label><div class="input-grupo">${campoNum('id="dMeta" data-cfg="metaMargem"', D.cfg.metaMargem)}<span class="sufixo">%</span></div></div>
+          </div>
+          <details class="formulas" style="margin-top:1rem">
+            <summary>Premissas do cálculo (editáveis)</summary>
+            <div class="demo-campos">
+              <div class="campo"><label>Impostos</label><div class="input-grupo">${campoNum('data-cfg="impostoPct"', D.cfg.impostoPct)}<span class="sufixo">%</span></div></div>
+              <div class="campo"><label>Taxa de cartão (salão)</label><div class="input-grupo">${campoNum('data-cfg="taxaCartaoPct"', D.cfg.taxaCartaoPct)}<span class="sufixo">%</span></div></div>
+              <div class="campo"><label>Taxa do aplicativo</label><div class="input-grupo">${campoNum('data-cfg="taxaAppPct"', D.cfg.taxaAppPct)}<span class="sufixo">%</span></div></div>
+              <div class="campo"><label>Frete absorvido por pedido</label><div class="input-grupo"><span class="prefixo">R$</span>${campoNum('data-cfg="freteAbsorvido"', D.cfg.freteAbsorvido)}</div></div>
+              <div class="campo"><label>Itens por pedido</label><div class="input-grupo">${campoNum('data-cfg="itensPorPedido"', D.cfg.itensPorPedido)}<span class="sufixo">itens</span></div></div>
+              <div class="campo"><label>Despesas fixas</label><div class="input-grupo">${campoNum('data-cfg="custoOperacionalPct"', D.cfg.custoOperacionalPct)}<span class="sufixo">% da venda</span></div></div>
+            </div>
+          </details>
+        </div>
+        <div class="card demo-res" aria-live="polite">
+          <div class="card-titulo">
+            <div class="segmentado" role="group" aria-label="Canal de venda">
+              <button type="button" data-dcanal="salao" aria-pressed="${D.canal === 'salao'}">Salão</button>
+              <button type="button" data-dcanal="delivery" aria-pressed="${D.canal === 'delivery'}">Delivery</button>
+            </div>
+          </div>
+          <div class="campo"><label for="dPreco">Preço de venda no ${D.canal === 'delivery' ? 'delivery' : 'salão'}</label>
+            <div class="input-grupo"><span class="prefixo">R$</span>${campoNum('id="dPreco" data-k="preco"', D.canal === 'delivery' ? D.precoDelivery : D.precoSalao)}</div></div>
+          <div id="demoRes"></div>
+        </div>
+      </div>
+      <p class="demo-nota">Quer salvar e editar fichas suas? <a href="app.html" style="color:var(--ouro-claro)">Abra o app</a>: ele começa com os mesmos dados de exemplo.</p>`;
+    atualizarDemo();
+  }
+
+  function atualizarDemo() {
+    const r = calcularDemo();
+    r.linhas.forEach((c, i) => { const el = $(`[data-custo="${i}"]`); if (el) el.textContent = fmt.brl(c / (D.rendimento > 0 ? D.rendimento : 1)); });
+    const tres = calc.tresPrecos(r, D.cfg.metaMargem);
+    const st = !r.valido ? null : r.lucro < 0 ? ['ruim', '✕', 'Prejuízo'] : r.margem < D.cfg.metaMargem / 100 ? ['atencao', '!', 'Abaixo da meta'] : ['ok', '✓', 'Na meta'];
+    $('#demoRes').innerHTML = `
+      <div class="metricas">
+        <div class="metrica"><span class="rot">Custo da ficha (porção)</span><span class="val">${fmt.brl(r.cmv)}</span></div>
+        <div class="metrica"><span class="rot">CMV</span><span class="val">${fmt.pct(r.cmvPct)}</span></div>
+        <div class="metrica"><span class="rot">Sobra por venda</span><span class="val ${r.lucro < 0 ? 'cor-ruim' : ''}">${fmt.brl(r.lucro)}</span></div>
+        <div class="metrica"><span class="rot">Margem</span><span class="val">${fmt.pct(r.margem)}</span></div>
+      </div>
+      ${st ? `<p><span class="selo selo-${st[0]}"><span aria-hidden="true">${st[1]}</span>${st[2]}</span> <span class="small muted">meta de ${n2(D.cfg.metaMargem)}%</span></p>` : '<p class="small muted">Informe um preço de venda para ver CMV e margem.</p>'}
+      ${r.valido ? barra(r) + '<div class="legenda">' + composicao(r).map(p => `<span><i style="background:${CORES[p.k]}"></i>${esc(p.rot)}</span>`).join('') + `<span><i style="background:${CORES.sobra}"></i>Sobra</span></div>` : ''}
+      <p class="rotulo" style="margin:1rem 0 0">Preços sugeridos (toque para aplicar)</p>
+      <div class="precos3">${tres.map(p => `<button type="button" class="preco3 ${p.id === 'ideal' ? 'ideal' : ''}" data-aplicar="${p.valor || ''}" ${p.valor ? '' : 'disabled'}><span class="r">${p.rotulo}</span><span class="v">${p.valor ? fmt.brl(p.valor) : 'inviável'}</span></button>`).join('')}</div>
+      <details class="formulas">
+        <summary>Ver as fórmulas</summary>
+        <div class="formula" style="margin-top:.5rem"><ul>
+          <li><code>Qtd. bruta</code> = qtd. usada ÷ (1 − perda)</li>
+          <li><code>Custo da ficha</code> = Σ (qtd. bruta × preço de compra) ÷ rendimento + embalagens do canal</li>
+          <li><code>CMV %</code> = custo da ficha ÷ preço de venda</li>
+          <li><code>Frete do item</code> = frete absorvido por pedido ÷ itens por pedido</li>
+          <li><code>Sobra</code> = preço − custo da ficha − frete do item − preço × (impostos + taxa do canal + despesas fixas)</li>
+          <li><code>Margem</code> = sobra ÷ preço</li>
+          <li><code>Preço sugerido</code> = (custo da ficha + frete) ÷ (1 − impostos − taxa − despesas fixas − margem desejada), arredondado para ,90</li>
+        </ul></div>
+      </details>`;
+  }
+
+  $('#demoApp').addEventListener('click', e => {
+    const s = e.target.closest('[data-seg]'); if (s) { carregarDemo(s.dataset.seg); renderDemo(); return; }
+    const c = e.target.closest('[data-dcanal]'); if (c) { D.canal = c.dataset.dcanal; renderDemo(); return; }
+    const a = e.target.closest('[data-aplicar]');
+    if (a && a.dataset.aplicar) {
+      const v = +a.dataset.aplicar;
+      if (D.canal === 'delivery') D.precoDelivery = v; else D.precoSalao = v;
+      $('#dPreco').value = n2(v); atualizarDemo();
+    }
+  });
+  $('#demoApp').addEventListener('input', e => {
+    const t = e.target; const v = fmt.parse(t.value);
+    if (!isFinite(v)) return;
+    if (t.dataset.cfg) D.cfg[t.dataset.cfg] = v;
+    else if (t.dataset.i != null) D.linhas[+t.dataset.i][t.dataset.k] = v;
+    else if (t.dataset.k === 'preco') { if (D.canal === 'delivery') D.precoDelivery = v; else D.precoSalao = v; }
+    else if (t.dataset.k) D[t.dataset.k] = v;
+    atualizarDemo();
+  });
+  carregarDemo('sushi');
+  renderDemo();
+
+  /* ---------- Recursos com exemplos calculados ---------- */
+  (function () {
+    const rs = store.fichaCalc(uramaki, 'salao'), rd = store.fichaCalc(uramaki, 'delivery');
+    const temaki = S.fichas[1]; const rt = store.fichaCalc(temaki, 'delivery'); const stt = store.status(rt);
+    const combo = S.combos[0]; const rc = store.comboCalc(combo, 'salao');
+    const al = store.alertas()[0];
+    const pe = store.equilibrio();
+    const nut = calc.nutricao(uramaki, store.insumo, FT.TACO);
+    const semBase = nut.linhas.filter(l => !l.taco).map(l => l.nome);
+    const p100 = nut.por100;
+    const ingLinhas = uramaki.ingredientes.slice(4, 7).map(l => { const i = store.insumo(l.insumoId); return `<div class="linha"><span>${esc(i.nome)} · ${n2(l.qtd)} ${l.unidade}${l.perda ? ` <span class="selo selo-ouro" style="padding:0 .4rem">perda ${fmt.pct(l.perda, 0)}</span>` : ''}</span><span>${fmt.brl(calc.linha(l, i).custo)}</span></div>`; }).join('');
+    const itens = [
+      ['Fichas técnicas', 'Ingredientes, quantidades, unidades, rendimento, perdas e embalagens. Custo, CMV e margem aparecem enquanto você preenche.',
+        `${ingLinhas}<div class="linha" style="border-top:1px solid var(--azul-200);margin-top:.3rem;padding-top:.4rem"><span>Custo da ficha</span><span>${fmt.brl(rs.cmv)}</span></div><div class="linha"><span>CMV no salão</span><span>${fmt.pct(rs.cmvPct)}</span></div>`],
+      ['Compras e fornecedores', 'Registre a nota e o preço por kg, litro ou unidade vira histórico. Se o insumo subir, você é avisado e as fichas recalculam.',
+        al ? `<div class="linha"><span>${esc(al.insumo.nome)}</span><span class="cor-ruim">▲ ${fmt.pct(al.pct)}</span></div><div class="linha"><span>${fmt.brl(al.de)} → ${fmt.brl(al.para)}</span><span>${al.fichas.length} fichas</span></div><div class="small muted">Recalculadas automaticamente</div>` : ''],
+      ['Cardápio com fotos', 'Cada prato com foto, preço, custo, lucro e margem. Itens abaixo da meta ganham destaque.',
+        `<div class="mini-card"><div class="foto-prato"><span class="emoji">${temaki.emoji}</span></div><div><b class="small">${esc(temaki.nome)}</b><div class="tiny muted">Delivery · ${fmt.brl(rt.preco)} · lucro ${fmt.brl(rt.lucro)}</div><span class="selo selo-${stt.id}" style="margin-top:.25rem">${stt.icone} ${stt.rotulo} · ${fmt.pct(rt.margem)}</span></div></div>`],
+      ['Salão e delivery', 'Preço, custos e resultado de cada canal, com taxa do aplicativo, embalagem e frete quando informados.',
+        `<div class="linha"><span>Salão</span><span>${fmt.pct(rs.margem)}</span></div><div class="barra"><i style="width:${Math.max(rs.margem, 0) * 100}%;background:#1D5FBF"></i></div><div class="linha"><span>Delivery</span><span>${fmt.pct(rd.margem)}</span></div><div class="barra"><i style="width:${Math.max(rd.margem, 0) * 100}%;background:#C08A12"></i></div><div class="tiny muted">Margem do ${esc(uramaki.nome)}</div>`],
+      ['Combos', 'Junte pratos, veja o desconto dado, quanto o cliente economiza e a margem que ainda sobra.',
+        `<div class="linha"><span>Itens avulsos</span><span>${fmt.brl(rc.avulso)}</span></div><div class="linha"><span>Preço do combo</span><span>${fmt.brl(rc.preco)}</span></div><div class="linha"><span>Cliente economiza</span><span>${fmt.brl(rc.desconto)} (${fmt.pct(rc.descontoPct)})</span></div><div class="linha"><span>Margem que sobra</span><span>${fmt.pct(rc.margem)}</span></div>`],
+      ['Tabela nutricional', 'Gerada da ficha no modelo da Anvisa, com dados da TACO e aviso dos ingredientes sem correspondência.',
+        `<table><tr><th>Por 100 g</th><th></th></tr><tr><td>Valor energético</td><td>${fmt.num(p100.kcal, 0)} kcal</td></tr><tr><td>Carboidratos</td><td>${fmt.num(p100.carb)} g</td></tr><tr><td>Proteínas</td><td>${fmt.num(p100.prot)} g</td></tr><tr><td>Gorduras totais</td><td>${fmt.num(p100.gord)} g</td></tr></table><div class="tiny" style="margin-top:.35rem"><span class="selo selo-atencao" style="padding:0 .45rem">! ${semBase.length} sem correspondência</span> <span class="muted">${esc(semBase.join(', '))}</span></div>`],
+      ['Despesas e ponto de equilíbrio', 'Cadastre aluguel, folha e contas e veja quanto precisa faturar para cobrir tudo, com as premissas à mostra.',
+        `<div class="linha"><span>Despesas fixas/mês</span><span>${fmt.brl(pe.despesas)}</span></div><div class="linha"><span>Margem de contribuição</span><span>${fmt.pct(pe.mcPct)}</span></div><div class="linha"><span>Faturamento mínimo</span><span>${fmt.brl(pe.mensal)}</span></div><div class="linha"><span>Por dia (${cfg.diasMes} dias)</span><span>${fmt.brl(pe.diario)}</span></div>`],
+      ['Tipos de cozinha', 'Escolha ou cadastre o seu segmento. Pratos e insumos de exemplo se adaptam ao que você vende.',
+        `<div class="chips">${demo.SEGMENTOS.map((s, i) => `<span class="chip ${i === 0 ? 'on' : ''}">${s.emoji} ${esc(s.nome)}</span>`).join('')}<span class="chip">+ outro</span></div>`]
+    ];
+    $('#recursosGrid').innerHTML = itens.map((it, i) => `<article class="card recurso"><span class="n">${String(i + 1).padStart(2, '0')}</span><h3>${it[0]}</h3><p>${it[1]}</p><div class="vis num">${it[2]}</div></article>`).join('');
+  })();
+
+  /* ---------- Planos: estrutura pronta, valores a definir ----------
+   * Para publicar os preços, preencha "preco" e "periodo" abaixo. Enquanto forem null, aparece "A definir". */
+  const PLANOS = [
+    { nome: 'Para começar', preco: null, periodo: null, destaque: false, itens: ['Fichas técnicas com custo, CMV e margem', 'Salão e delivery', 'Preço sugerido', 'Exemplos do seu segmento'] },
+    { nome: 'Completo', preco: null, periodo: null, destaque: true, itens: ['Tudo do plano inicial', 'Compras, fornecedores e alertas de preço', 'Combos e cardápio com fotos', 'Relatórios para imprimir ou salvar em PDF'] },
+    { nome: 'Para redes', preco: null, periodo: null, destaque: false, itens: ['Tudo do plano Completo', 'Mais de uma unidade', 'Usuários da equipe', 'Atendimento dedicado'] }
+  ];
+  $('#planosGrid').innerHTML = PLANOS.map(p => `
+    <article class="card plano ${p.destaque ? 'destaque' : ''}">
+      ${p.destaque ? '<span class="selo selo-ouro" style="align-self:flex-start">Mais completo</span>' : ''}
+      <h3>${esc(p.nome)}</h3>
+      <div class="preco">${p.preco != null ? fmt.brl(p.preco) : 'A definir'}<small>${p.periodo ? esc(p.periodo) : 'valor ainda não definido'}</small></div>
+      <ul>${p.itens.map(i => `<li>${esc(i)}</li>`).join('')}</ul>
+      <a class="btn ${p.destaque ? 'btn-primario' : 'btn-claro'}" href="app.html">Testar o protótipo</a>
+    </article>`).join('');
+})();

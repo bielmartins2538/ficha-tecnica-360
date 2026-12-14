@@ -1,0 +1,195 @@
+/* Ficha Técnica 360 · Armazenamento local (localStorage) e regras de negócio do app.
+ * Não há servidor neste protótipo: tudo fica salvo apenas neste navegador.
+ */
+(function () {
+  const KEY = 'ft360:v1';
+  const { calc } = FT;
+
+  const uid = p => p + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  function novoEstado(segId) {
+    const d = FT.demo.montar(segId);
+    return Object.assign({ versao: 1, demo: true, cfg: Object.assign({}, FT.demo.CFG_PADRAO, { segmento: segId }), segmentosExtra: [], alertasLidos: [], criadoEm: new Date().toISOString() }, d);
+  }
+
+  let S = null;
+  let soMemoria = false;
+  /* Usado pelo site: carrega um kit de demonstração só na memória, sem tocar nos dados salvos */
+  function emMemoria(segId) { soMemoria = true; S = novoEstado(segId); return S; }
+  function load() {
+    try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
+    // completa configurações novas em dados salvos por versões anteriores
+    if (S && S.cfg) Object.keys(FT.demo.CFG_PADRAO).forEach(k => { if (S.cfg[k] === undefined) S.cfg[k] = FT.demo.CFG_PADRAO[k]; });
+    return S;
+  }
+  function save() {
+    if (soMemoria) return true;
+    try { localStorage.setItem(KEY, JSON.stringify(S)); return true; }
+    catch (e) { alert('Não foi possível salvar: o armazenamento do navegador está cheio. Tente usar fotos menores.'); return false; }
+  }
+  /* segExtra: segmento cadastrado pelo usuário { id, nome, emoji, kit } */
+  function iniciar(segId, segExtra) {
+    const kitSeg = segExtra ? segExtra.kit : segId;
+    S = novoEstado(kitSeg);
+    if (segExtra) { S.segmentosExtra.push(segExtra); }
+    S.cfg.segmento = segId;
+    save(); return S;
+  }
+  /* Recarrega os exemplos de um segmento mantendo metas, taxas e segmentos cadastrados */
+  function recarregarExemplos(segId) {
+    const cfg = S.cfg, extras = S.segmentosExtra || [];
+    const seg = FT.demo.SEGMENTOS.concat(extras).find(s => s.id === segId);
+    const kit = seg ? (FT.demo.SEGMENTOS.some(s => s.id === segId) ? segId : seg.kit) : segId;
+    S = novoEstado(kit);
+    S.cfg = Object.assign({}, cfg, { segmento: segId });
+    S.segmentosExtra = extras;
+    save(); return S;
+  }
+  function limparTudo() { localStorage.removeItem(KEY); S = null; }
+  /* Começa do zero, mantendo configurações e segmento */
+  function semDemo() {
+    const cfg = Object.assign({}, S.cfg, { negocio: 'Meu negócio' });
+    S = { versao: 1, demo: false, cfg, segmentosExtra: S.segmentosExtra || [], alertasLidos: [], insumos: [], fichas: [], combos: [], fornecedores: [], compras: [], despesas: [], criadoEm: new Date().toISOString() };
+    save();
+  }
+
+  const get = () => S;
+  const insumo = id => S.insumos.find(x => x.id === id) || null;
+  const ficha = id => S.fichas.find(x => x.id === id) || null;
+  const fornecedor = id => S.fornecedores.find(x => x.id === id) || null;
+
+  function upsert(col, obj) {
+    const arr = S[col];
+    const i = arr.findIndex(x => x.id === obj.id);
+    if (i >= 0) arr[i] = obj; else arr.push(obj);
+    save(); return obj;
+  }
+  function remove(col, id) { S[col] = S[col].filter(x => x.id !== id); save(); }
+
+  /* ---------- cálculos por ficha ---------- */
+  function precoCanal(f, canal) { return canal === 'delivery' ? f.precoDelivery : f.precoSalao; }
+
+  function fichaCalc(f, canal) {
+    const ing = calc.custoIngredientes(f, insumo);
+    const emb = calc.custoEmbalagens(f, canal, insumo);
+    const cmv = ing.porPorcao + emb;
+    const preco = precoCanal(f, canal);
+    const res = calc.resultado({ preco, cmv, cfg: S.cfg, canal });
+    res.ingredientes = ing.porPorcao; res.ingredientesTotal = ing.total; res.embalagens = emb;
+    res.vende = preco > 0;
+    res.abaixoMeta = res.valido && res.margem < S.cfg.metaMargem / 100;
+    res.prejuizo = res.valido && res.lucro < 0;
+    const ideal = res.sugerido(S.cfg.metaMargem / 100);
+    res.sugeridoMeta = calc.arredondaPreco(ideal);
+    return res;
+  }
+
+  function status(res) {
+    if (!res.vende) return { id: 'nv', rotulo: 'Não vendido', icone: '–' };
+    if (res.prejuizo) return { id: 'ruim', rotulo: 'Prejuízo', icone: '✕' };
+    if (res.abaixoMeta) return { id: 'atencao', rotulo: 'Abaixo da meta', icone: '!' };
+    return { id: 'ok', rotulo: 'Na meta', icone: '✓' };
+  }
+
+  /* ---------- combos ----------
+   * Custo do combo     = Σ (CMV de cada item no canal × quantidade)
+   * Preço avulso       = Σ (preço de cada item no canal × quantidade)
+   * Desconto/economia  = preço avulso − preço do combo
+   * Frete absorvido e taxas incidem uma vez sobre o combo */
+  function comboCalc(c, canal) {
+    let custo = 0, avulso = 0, faltaPreco = false;
+    const itens = (c.itens || []).map(it => {
+      const f = ficha(it.fichaId);
+      if (!f) return null;
+      const r = fichaCalc(f, canal);
+      const p = precoCanal(f, canal);
+      if (!(p > 0)) faltaPreco = true;
+      custo += r.cmv * it.qtd; avulso += (p || 0) * it.qtd;
+      return { ficha: f, qtd: it.qtd, cmv: r.cmv, preco: p };
+    }).filter(Boolean);
+    const preco = canal === 'delivery' ? c.precoDelivery : c.precoSalao;
+    // o combo é um pedido inteiro: recebe o frete cheio
+    const res = calc.resultado({ preco, cmv: custo, cfg: Object.assign({}, S.cfg, { itensPorPedido: 1 }), canal });
+    res.itens = itens; res.avulso = avulso; res.faltaPreco = faltaPreco;
+    res.desconto = preco > 0 ? avulso - preco : null;
+    res.descontoPct = preco > 0 && avulso > 0 ? res.desconto / avulso : null;
+    res.abaixoMeta = res.valido && res.margem < S.cfg.metaMargem / 100;
+    res.prejuizo = res.valido && res.lucro < 0;
+    res.vende = preco > 0;
+    res.sugeridoMeta = calc.arredondaPreco(res.sugerido(S.cfg.metaMargem / 100));
+    return res;
+  }
+
+  /* ---------- compras e alertas ---------- */
+  function historico(insumoId) {
+    return S.compras.filter(c => c.insumoId === insumoId).sort((a, b) => a.data.localeCompare(b.data) || 0);
+  }
+  /* Variação = (último preço ÷ preço da compra anterior) − 1 */
+  function variacao(insumoId) {
+    const h = historico(insumoId);
+    if (h.length < 2) return null;
+    const a = h[h.length - 2], b = h[h.length - 1];
+    return { de: a.precoUnit, para: b.precoUnit, pct: b.precoUnit / a.precoUnit - 1, data: b.data, compraId: b.id };
+  }
+  function fichasQueUsam(insumoId) {
+    return S.fichas.filter(f => (f.ingredientes || []).some(l => l.insumoId === insumoId) || (f.embalagens || []).some(l => l.insumoId === insumoId));
+  }
+  function alertas() {
+    const lim = (S.cfg.alertaAumentoPct || 0) / 100;
+    const out = [];
+    S.insumos.forEach(i => {
+      const v = variacao(i.id);
+      if (v && v.pct >= lim) out.push(Object.assign({ insumo: i, fichas: fichasQueUsam(i.id), lido: S.alertasLidos.includes(v.compraId) }, v));
+    });
+    return out.sort((a, b) => b.data.localeCompare(a.data));
+  }
+
+  /* Registra a compra, atualiza o preço do insumo e devolve o impacto nas fichas */
+  function registrarCompra({ data, insumoId, fornecedorId, qtd, valorTotal }) {
+    const ins = insumo(insumoId);
+    const antes = S.fichas.filter(f => fichasQueUsam(insumoId).includes(f)).map(f => ({ f, salao: fichaCalc(f, 'salao'), delivery: fichaCalc(f, 'delivery') }));
+    const precoAnterior = ins.preco;
+    const precoUnit = valorTotal / qtd;
+    const c = { id: uid('cmp'), data, insumoId, fornecedorId, qtd, valorTotal, precoUnit };
+    S.compras.push(c);
+    // o preço do insumo passa a ser o da compra mais recente (por data)
+    const h = historico(insumoId);
+    ins.preco = h[h.length - 1].precoUnit;
+    save();
+    const impacto = antes.map(a => ({ ficha: a.f, antes: a, depois: { salao: fichaCalc(a.f, 'salao'), delivery: fichaCalc(a.f, 'delivery') } }));
+    return { compra: c, precoAnterior, precoNovo: ins.preco, pct: precoAnterior > 0 ? ins.preco / precoAnterior - 1 : null, impacto };
+  }
+
+  /* ---------- painel ---------- */
+  function medias(canal) {
+    const rs = S.fichas.map(f => ({ f, r: fichaCalc(f, canal) })).filter(x => x.r.valido);
+    if (!rs.length) return { n: 0 };
+    const pesoTotal = rs.reduce((s, x) => s + (x.f.vendasMes || 1) * x.r.preco, 0);
+    const pond = k => rs.reduce((s, x) => s + x.r[k] * (x.f.vendasMes || 1) * x.r.preco, 0) / pesoTotal;
+    return {
+      n: rs.length,
+      cmvPct: pond('cmvPct'), margem: pond('margem'), mcPct: pond('mcPct'),
+      simples: { cmvPct: rs.reduce((s, x) => s + x.r.cmvPct, 0) / rs.length, margem: rs.reduce((s, x) => s + x.r.margem, 0) / rs.length },
+      abaixo: rs.filter(x => x.r.abaixoMeta)
+    };
+  }
+
+  /* Margem de contribuição média ponderada pelo mix: (1 − d) × MC salão + d × MC delivery */
+  function equilibrio() {
+    const despesas = S.despesas.reduce((s, d) => s + (d.valor || 0), 0);
+    const ms = medias('salao'), md = medias('delivery');
+    const d = (S.cfg.mixDeliveryPct || 0) / 100;
+    let mcPct = null;
+    if (ms.n && md.n) mcPct = (1 - d) * ms.mcPct + d * md.mcPct;
+    else if (ms.n) mcPct = ms.mcPct; else if (md.n) mcPct = md.mcPct;
+    const pe = calc.pontoEquilibrio({ despesas, mcPct, dias: S.cfg.diasMes, ticket: S.cfg.ticketMedio });
+    const opSugerido = S.cfg.faturamentoMedio > 0 ? despesas / S.cfg.faturamentoMedio : null;
+    return Object.assign(pe, { despesas, mcPct, mcSalao: ms.mcPct, mcDelivery: md.mcPct, d, opSugerido });
+  }
+
+  function segmentos() { return FT.demo.SEGMENTOS.concat(S ? (S.segmentosExtra || []) : []); }
+  function segmentoAtual() { return segmentos().find(s => s.id === S.cfg.segmento) || segmentos()[0]; }
+
+  FT.store = { KEY, uid, load, emMemoria, save, get, iniciar, recarregarExemplos, limparTudo, semDemo, insumo, ficha, fornecedor, upsert, remove,
+    precoCanal, fichaCalc, status, comboCalc, historico, variacao, fichasQueUsam, alertas, registrarCompra, medias, equilibrio, segmentos, segmentoAtual };
+})();

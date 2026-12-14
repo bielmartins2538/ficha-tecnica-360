@@ -1,0 +1,294 @@
+/* Ficha Técnica 360 · Núcleo do app: navegação, layout, componentes, boas-vindas e configurações */
+(function () {
+  const { fmt, store } = FT;
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const n2 = v => (v == null || !isFinite(v)) ? '' : fmt.num(v, Math.abs(v % 1) < 1e-9 ? 0 : 2);
+  const hoje = () => new Date().toISOString().slice(0, 10);
+
+  const MENU = [
+    ['painel', '📊', 'Painel'], ['fichas', '📋', 'Fichas técnicas'], ['cardapio', '🍽️', 'Cardápio'], ['combos', '🎁', 'Combos'],
+    ['compras', '🛒', 'Compras'], ['despesas', '💰', 'Despesas'], ['nutricao', '🥗', 'Nutrição'], ['relatorios', '📈', 'Relatórios'], ['config', '⚙️', 'Configurações']
+  ];
+  const INFERIOR = ['painel', 'fichas', 'cardapio', 'compras'];
+
+  const telas = {};
+
+  /* ---------- componentes ---------- */
+  const campoNum = (attrs, val, extra = '') => `<input class="input num" inputmode="decimal" autocomplete="off" ${attrs} value="${esc(n2(val))}" ${extra}>`;
+  const grupo = (input, { pre, suf } = {}) => `<div class="input-grupo">${pre ? `<span class="prefixo">${pre}</span>` : ''}${input}${suf ? `<span class="sufixo">${suf}</span>` : ''}</div>`;
+  function seloStatus(res) { const s = store.status(res); return `<span class="selo selo-${s.id}"><span aria-hidden="true">${s.icone}</span>${s.rotulo}</span>`; }
+  const corMargem = res => !res.valido ? '' : res.prejuizo ? 'cor-ruim' : res.abaixoMeta ? 'cor-atencao' : 'cor-ok';
+  function fotoHtml(item, classe = 'foto-prato') {
+    return `<div class="${classe}">${item.foto ? `<img src="${item.foto}" alt="Foto de ${esc(item.nome)}">` : `<span class="prato-base"></span><span class="emoji" aria-hidden="true">${item.emoji || '🍽️'}</span>`}</div>`;
+  }
+  function miniFoto(item) { return `<span class="mini">${item.foto ? `<img src="${item.foto}" alt="">` : (item.emoji || '🍽️')}</span>`; }
+
+  /* Reduz a foto para no máximo 640 px e salva como JPEG, para caber no armazenamento do navegador */
+  function lerFoto(file) {
+    return new Promise((ok, erro) => {
+      if (!file || !file.type.startsWith('image/')) return erro(new Error('Arquivo não é uma imagem'));
+      const r = new FileReader();
+      r.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const max = 640, k = Math.min(1, max / Math.max(img.width, img.height));
+          const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          ok(c.toDataURL('image/jpeg', 0.78));
+        };
+        img.onerror = erro; img.src = r.result;
+      };
+      r.onerror = erro; r.readAsDataURL(file);
+    });
+  }
+
+  /* Gráfico de barras horizontais em HTML (nítido e responsivo).
+   * linhas: [{ rotulo, valores: [{ v, serie }] }]; series: [{ id, nome, cor }]; meta: valor da linha de referência */
+  function barras({ linhas, series, meta, metaRotulo, formato = v => fmt.pct(v), min = 0 }) {
+    if (!linhas.length) return '<p class="muted small">Sem dados para mostrar.</p>';
+    const todos = linhas.flatMap(l => l.valores.map(v => v.v)).filter(v => isFinite(v));
+    const max = Math.max(meta || 0, ...todos, 0.0001) * 1.08;
+    const lo = Math.min(min, ...todos);
+    const span = max - lo;
+    const pos = v => ((v - lo) / span) * 100;
+    const leg = (series.length > 1 ? series.map(s => `<span><i style="background:${s.cor}"></i>${esc(s.nome)}</span>`).join('') : '') + (meta != null ? `<span><i class="tracejado"></i>${esc(metaRotulo || 'Meta')}</span>` : '');
+    return `<div class="grafico">${leg ? `<div class="leg">${leg}</div>` : ''}
+      <div class="barras-h">${linhas.map(l => `
+        <div class="bh-linha">
+          <div class="bh-rot" title="${esc(l.rotulo)}">${esc(l.rotulo)}</div>
+          <div class="bh-trilhas">${l.valores.map(v => {
+            const s = series.find(x => x.id === v.serie) || series[0];
+            const ok = isFinite(v.v);
+            const a = pos(Math.min(0, ok ? v.v : 0)), b = pos(Math.max(0, ok ? v.v : 0));
+            return `<div class="bh-trilha" data-tip="${esc(l.rotulo)} · ${esc(s.nome)}: ${ok ? formato(v.v) : 'não vendido'}">
+              ${meta != null ? `<span class="bh-meta" style="left:${pos(meta)}%"></span>` : ''}
+              ${lo < 0 ? `<span class="bh-zero" style="left:${pos(0)}%"></span>` : ''}
+              ${ok ? `<span class="bh-barra" style="left:${a}%;width:${Math.max(b - a, 0.6)}%;background:${s.cor}"></span>` : ''}
+              <span class="bh-val" style="left:calc(${ok ? b : pos(0)}% + 6px)">${ok ? formato(v.v) : '—'}</span>
+            </div>`;
+          }).join('')}</div>
+        </div>`).join('')}</div></div>`;
+  }
+
+  /* ---------- toasts e modal ---------- */
+  function toast(msg, tipo = '') {
+    const el = document.createElement('div');
+    el.className = 'toast ' + tipo; el.setAttribute('role', 'status');
+    el.innerHTML = `<span>${msg}</span><button class="x" aria-label="Fechar">✕</button>`;
+    $('#toasts').appendChild(el);
+    const fora = () => el.remove();
+    el.querySelector('.x').onclick = fora;
+    setTimeout(fora, tipo === 'aviso' ? 9000 : 4500);
+  }
+  /* modal({ titulo, corpo, acoes:[{rotulo, classe, valor}], aoAbrir(el) }) → Promise com o valor do botão (ou null) */
+  function modal({ titulo, corpo, acoes = [{ rotulo: 'Fechar', classe: 'btn-claro', valor: null }], aoAbrir, aoConfirmar }) {
+    const dlg = $('#modal');
+    dlg.innerHTML = `<form class="modal-in" method="dialog" novalidate><h2>${titulo}</h2><div class="modal-corpo">${corpo}</div>
+      <div class="modal-acoes">${acoes.map((a, i) => `<button class="btn ${a.classe || 'btn-claro'}" value="${i}" ${a.submit ? '' : 'formnovalidate'}>${a.rotulo}</button>`).join('')}</div></form>`;
+    return new Promise(res => {
+      const form = dlg.querySelector('form');
+      form.addEventListener('submit', ev => {
+        const i = ev.submitter ? +ev.submitter.value : -1;
+        const a = acoes[i];
+        if (a && a.valor !== null && aoConfirmar) {
+          const r = aoConfirmar(form, a.valor);
+          if (r === false) { ev.preventDefault(); return; }
+        }
+        setTimeout(() => res(a ? a.valor : null));
+      });
+      dlg.addEventListener('cancel', () => res(null), { once: true });
+      dlg.showModal();
+      if (aoAbrir) aoAbrir(dlg);
+    });
+  }
+  const confirmar = (titulo, texto, rotulo = 'Confirmar', classe = 'btn-primario') =>
+    modal({ titulo, corpo: `<p>${texto}</p>`, acoes: [{ rotulo: 'Cancelar', classe: 'btn-claro', valor: null }, { rotulo, classe, valor: true }] }).then(v => v === true);
+
+  /* Tooltip simples para elementos com data-tip */
+  let tip = null;
+  document.addEventListener('pointerover', e => {
+    const t = e.target.closest('[data-tip]');
+    if (!t) { if (tip) { tip.remove(); tip = null; } return; }
+    if (!tip) { tip = document.createElement('div'); tip.className = 'tooltip'; document.body.appendChild(tip); }
+    tip.textContent = t.dataset.tip;
+  });
+  document.addEventListener('pointermove', e => { if (tip) { tip.style.left = Math.min(e.clientX + 12, innerWidth - 270) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; } });
+
+  /* ---------- roteador ---------- */
+  function rota() {
+    const h = location.hash.replace(/^#\/?/, '') || 'painel';
+    const [tela, ...params] = h.split('/');
+    return { tela, params };
+  }
+  const ir = h => { if (location.hash === '#/' + h) render(); else location.hash = '#/' + h; };
+
+  function layout(atual, titulo, extraTopo = '') {
+    const S = store.get(); const seg = store.segmentoAtual();
+    const alertasN = store.alertas().filter(a => !a.lido).length;
+    const item = ([id, ic, nome]) => `<li><a href="#/${id}" class="${atual === id ? 'ativo' : ''}" ${atual === id ? 'aria-current="page"' : ''}><span class="ic" aria-hidden="true">${ic}</span>${nome}${id === 'compras' && alertasN ? `<span class="cont" aria-label="${alertasN} alertas">${alertasN}</span>` : ''}</a></li>`;
+    return `<div class="app">
+      <aside class="lateral" aria-label="Menu principal">
+        <a class="logo" href="index.html"><span class="logo-marca"><span></span></span>Ficha Técnica <b>360</b></a>
+        <nav><ul class="menu">${MENU.map(item).join('')}</ul></nav>
+        <div class="lateral-rodape">Dados salvos só neste navegador.<br><a href="index.html">Voltar ao site</a></div>
+      </aside>
+      <div class="principal">
+        <header class="barra-topo">
+          <h1>${titulo}</h1><span class="esp"></span>${extraTopo}
+          <a class="seg-chip" href="#/config" title="Tipo de cozinha">${seg.emoji} ${esc(seg.nome)}</a>
+        </header>
+        <main class="conteudo" id="conteudo">
+          ${S.demo ? `<div class="faixa-demo nao-imprimir" role="note"><span class="selo selo-demo">Demonstração</span><span><b>Você está vendo dados fictícios</b> de ${esc(seg.nome.toLowerCase())}. Edite à vontade ou comece do zero.</span><button class="btn btn-claro btn-sm" data-acao="sem-demo">Começar do zero</button></div>` : ''}
+          <div id="tela"></div>
+        </main>
+      </div>
+      <nav class="nav-inferior" aria-label="Menu">
+        ${INFERIOR.map(id => { const m = MENU.find(x => x[0] === id); return `<a href="#/${id}" class="${atual === id ? 'ativo' : ''}"><span class="ic" aria-hidden="true">${m[1]}</span>${m[2].split(' ')[0]}</a>`; }).join('')}
+        <button type="button" data-acao="mais" class="${INFERIOR.includes(atual) ? '' : 'ativo'}"><span class="ic" aria-hidden="true">☰</span>Mais</button>
+      </nav>
+    </div>`;
+  }
+
+  function abrirMais() {
+    const atual = rota().tela;
+    const veu = document.createElement('div'); veu.className = 'veu';
+    const f = document.createElement('div'); f.className = 'folha'; f.setAttribute('role', 'dialog'); f.setAttribute('aria-label', 'Mais telas');
+    f.innerHTML = `<ul class="menu">${MENU.map(([id, ic, nome]) => `<li><a href="#/${id}" class="${atual === id ? 'ativo' : ''}"><span class="ic">${ic}</span>${nome}</a></li>`).join('')}<li><a href="index.html"><span class="ic">↩</span>Voltar ao site</a></li></ul>`;
+    const fechar = () => { veu.remove(); f.remove(); };
+    veu.onclick = fechar; f.onclick = e => { if (e.target.closest('a')) fechar(); };
+    document.body.append(veu, f);
+  }
+
+  function render() {
+    const S = store.get();
+    if (!S) { boasVindas(); return; }
+    const { tela, params } = rota();
+    const def = telas[tela] || telas.painel;
+    const t = def(params) || {};
+    $('#raiz').innerHTML = layout(telas[tela] ? tela : 'painel', t.titulo || '', t.topo || '');
+    $('#tela').innerHTML = t.html || '';
+    document.title = (t.titulo ? t.titulo.replace(/<[^>]+>/g, '').replace('←', '').trim() + ' · ' : '') + 'Ficha Técnica 360';
+    if (t.montar) t.montar($('#tela'), params);
+    if (!t.manterScroll) window.scrollTo(0, 0);
+  }
+
+  document.addEventListener('click', async e => {
+    const a = e.target.closest('[data-acao]'); if (!a) return;
+    if (a.dataset.acao === 'mais') abrirMais();
+    if (a.dataset.acao === 'sem-demo') {
+      if (await confirmar('Começar do zero?', 'Todos os dados de demonstração (fichas, insumos, compras, combos e despesas) serão apagados deste navegador. Suas metas e taxas continuam.', 'Apagar exemplos e começar', 'btn-perigo')) {
+        store.semDemo(); toast('Pronto: tudo limpo. Comece cadastrando seus insumos em Compras.'); ir('compras/insumos');
+      }
+    }
+  });
+
+  /* ---------- boas-vindas: escolha do tipo de cozinha ---------- */
+  function boasVindas() {
+    let escolhido = 'sushi';
+    $('#raiz').innerHTML = `<div class="boas-vindas"><div class="card">
+      <a class="logo" href="index.html"><span class="logo-marca"><span></span></span>Ficha Técnica <b>360</b></a>
+      <h1 style="margin-top:1.2rem;font-size:clamp(1.5rem,3vw,2rem)">Qual é o seu tipo de cozinha?</h1>
+      <p class="muted">O app abre com insumos, fichas, compras e um combo de <b>demonstração</b> parecidos com o seu cardápio. Depois você edita, apaga ou começa do zero.</p>
+      <div class="seg-grid" role="group" aria-label="Tipos de cozinha">
+        ${FT.demo.SEGMENTOS.map(s => `<button type="button" class="seg-opcao" data-seg="${s.id}" aria-pressed="${s.id === escolhido}"><span class="e">${s.emoji}</span><b>${esc(s.nome)}</b><span class="tiny">${s.kit === 'geral' ? 'exemplos de cozinha geral' : 'exemplos do segmento'}</span></button>`).join('')}
+        <button type="button" class="seg-opcao" data-seg="outro" aria-pressed="false"><span class="e">✏️</span><b>Outro segmento</b><span class="tiny">cadastre o seu</span></button>
+      </div>
+      <div id="outroSeg" hidden class="campos" style="margin-bottom:1rem">
+        <div class="campo largo"><label for="oNome">Nome do segmento</label><input class="input" id="oNome" placeholder="Ex.: Comida árabe, Açaí, Cafeteria"></div>
+        <div class="campo"><label for="oEmoji">Ícone</label><input class="input" id="oEmoji" value="🍽️" maxlength="4"></div>
+        <div class="campo"><label for="oKit">Exemplos baseados em</label><select class="input" id="oKit"><option value="geral">Cozinha geral</option><option value="marmitas">Marmitas</option><option value="lanches">Lanches</option><option value="pizza">Pizzaria</option><option value="sushi">Sushi</option></select></div>
+      </div>
+      <div style="display:flex;gap:.7rem;flex-wrap:wrap;align-items:center">
+        <button class="btn btn-primario" id="comecar">Abrir o app com exemplos</button>
+        <a class="btn btn-fantasma" href="index.html">Voltar ao site</a>
+      </div>
+      <p class="small muted" style="margin:1.2rem 0 0">Não é preciso criar conta: este protótipo não tem servidor e guarda tudo apenas neste navegador.</p>
+    </div></div>`;
+    $('#raiz').addEventListener('click', function h(e) {
+      const b = e.target.closest('[data-seg]');
+      if (b) { escolhido = b.dataset.seg; $$('[data-seg]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#outroSeg').hidden = escolhido !== 'outro'; if (escolhido === 'outro') $('#oNome').focus(); }
+      if (e.target.id === 'comecar') {
+        if (escolhido === 'outro') {
+          const nome = $('#oNome').value.trim();
+          if (!nome) { $('#oNome').focus(); toast('Dê um nome ao seu segmento.', 'aviso'); return; }
+          const seg = { id: store.uid('seg'), nome, emoji: $('#oEmoji').value.trim() || '🍽️', kit: $('#oKit').value };
+          store.iniciar(seg.id, seg);
+        } else store.iniciar(escolhido);
+        $('#raiz').removeEventListener('click', h);
+        location.hash = '#/painel'; render();
+      }
+    });
+  }
+
+  /* ---------- configurações ---------- */
+  telas.config = () => {
+    const S = store.get(); const c = S.cfg;
+    const num = (id, rot, suf, pre, ajuda) => `<div class="campo"><label for="c_${id}">${rot}</label>${grupo(campoNum(`id="c_${id}" data-cfg="${id}"`, c[id]), { suf, pre })}${ajuda ? `<span class="ajuda">${ajuda}</span>` : ''}</div>`;
+    return {
+      titulo: 'Configurações',
+      html: `
+      <section class="card"><div class="card-titulo"><h2>Seu negócio</h2></div>
+        <div class="campos">
+          <div class="campo largo"><label for="c_negocio">Nome do negócio</label><input class="input" id="c_negocio" value="${esc(c.negocio)}"></div>
+          <div class="campo largo"><label for="c_seg">Tipo de cozinha</label><select class="input" id="c_seg">${store.segmentos().map(s => `<option value="${s.id}" ${s.id === c.segmento ? 'selected' : ''}>${s.emoji} ${esc(s.nome)}</option>`).join('')}</select>
+          <span class="ajuda">Trocar o tipo muda os exemplos sugeridos. Para carregar os exemplos do novo tipo, use o botão abaixo.</span></div>
+        </div>
+        <div class="ferramentas" style="margin-top:1rem">
+          <button class="btn btn-claro btn-sm" id="novoSeg">+ Cadastrar outro tipo de cozinha</button>
+          <button class="btn btn-claro btn-sm" id="recarregar">Carregar exemplos deste tipo</button>
+        </div>
+      </section>
+      <section class="card"><div class="card-titulo"><h2>Metas</h2></div>
+        <div class="campos">${num('metaMargem', 'Meta de margem', '%', '', 'Fichas abaixo dela ganham destaque')}${num('metaCMV', 'CMV máximo desejado', '%', '', 'Usado como referência nos relatórios')}${num('alertaAumentoPct', 'Avisar aumento a partir de', '%', '', 'Variação entre as duas últimas compras')}</div>
+      </section>
+      <section class="card"><div class="card-titulo"><h2>Taxas e custos sobre a venda</h2><span class="selo selo-ouro">Premissas</span></div>
+        <div class="campos">
+          ${num('impostoPct', 'Impostos sobre a venda', '%', '', 'Ex.: alíquota do seu regime tributário')}
+          ${num('taxaCartaoPct', 'Taxa de cartão (salão)', '%')}
+          ${num('taxaAppPct', 'Taxa do aplicativo (delivery)', '%', '', 'Comissão + pagamento online')}
+          ${num('freteAbsorvido', 'Frete que você absorve', '', 'R$', 'Por pedido no delivery')}
+          ${num('itensPorPedido', 'Itens por pedido (média)', 'itens', '', 'O frete é dividido entre os itens do pedido')}
+          ${num('custoOperacionalPct', 'Despesas fixas', '% da venda', '', 'Rateio de aluguel, folha etc. Calcule em Despesas.')}
+          ${num('mixDeliveryPct', 'Parte do faturamento no delivery', '%', '', 'Usado no ponto de equilíbrio')}
+        </div>
+      </section>
+      <section class="card"><div class="card-titulo"><h2>Dados deste navegador</h2></div>
+        <p class="muted small">O protótipo não tem servidor nem contas. Tudo fica no armazenamento local do navegador.</p>
+        <div class="ferramentas"><button class="btn btn-claro btn-sm" data-acao="sem-demo">Apagar exemplos e começar do zero</button><button class="btn btn-perigo btn-sm" id="apagarTudo">Apagar todos os dados</button></div>
+      </section>`,
+      montar(el) {
+        el.addEventListener('input', e => {
+          const t = e.target;
+          if (t.dataset.cfg) { const v = fmt.parse(t.value); if (isFinite(v)) { S.cfg[t.dataset.cfg] = v; store.save(); } }
+          if (t.id === 'c_negocio') { S.cfg.negocio = t.value; store.save(); }
+        });
+        el.addEventListener('change', e => { if (e.target.id === 'c_seg') { S.cfg.segmento = e.target.value; store.save(); toast('Tipo de cozinha atualizado.'); render(); } });
+        $('#recarregar', el).onclick = async () => {
+          const seg = store.segmentoAtual();
+          if (await confirmar('Carregar exemplos?', `Os dados atuais serão substituídos pelos exemplos de <b>${esc(seg.nome)}</b>. Metas e taxas continuam.`, 'Substituir pelos exemplos', 'btn-perigo')) {
+            store.recarregarExemplos(seg.id); toast('Exemplos carregados.'); ir('painel');
+          }
+        };
+        $('#novoSeg', el).onclick = async () => {
+          const v = await modal({ titulo: 'Novo tipo de cozinha', corpo: `<div class="campos"><div class="campo largo"><label for="nsNome">Nome</label><input class="input" id="nsNome" required placeholder="Ex.: Comida mexicana"></div><div class="campo"><label for="nsEmoji">Ícone</label><input class="input" id="nsEmoji" value="🍽️" maxlength="4"></div><div class="campo"><label for="nsKit">Exemplos</label><select class="input" id="nsKit"><option value="geral">Cozinha geral</option><option value="marmitas">Marmitas</option><option value="lanches">Lanches</option><option value="pizza">Pizzaria</option><option value="sushi">Sushi</option></select></div></div>`,
+            acoes: [{ rotulo: 'Cancelar', valor: null }, { rotulo: 'Cadastrar', classe: 'btn-primario', valor: 'ok', submit: true }],
+            aoConfirmar: f => { if (!$('#nsNome', f).value.trim()) { $('#nsNome', f).focus(); return false; } const seg = { id: store.uid('seg'), nome: $('#nsNome', f).value.trim(), emoji: $('#nsEmoji', f).value.trim() || '🍽️', kit: $('#nsKit', f).value }; S.segmentosExtra = S.segmentosExtra || []; S.segmentosExtra.push(seg); S.cfg.segmento = seg.id; store.save(); } });
+          if (v) { toast('Tipo de cozinha cadastrado e selecionado.'); render(); }
+        };
+        $('#apagarTudo', el).onclick = async () => {
+          if (await confirmar('Apagar todos os dados?', 'Fichas, compras, combos, despesas, fotos e configurações deste navegador serão apagados. Não é possível desfazer.', 'Apagar tudo', 'btn-perigo')) { store.limparTudo(); location.hash = ''; render(); }
+        };
+      }
+    };
+  };
+
+  function iniciar() {
+    store.load();
+    window.addEventListener('hashchange', render);
+    render();
+  }
+
+  FT.app = { telas, iniciar, render, ir, toast, modal, confirmar, esc, n2, hoje, $, $$, campoNum, grupo, seloStatus, corMargem, fotoHtml, miniFoto, lerFoto, barras };
+})();

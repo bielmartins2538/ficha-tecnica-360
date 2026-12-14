@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ficha Técnica 360 · Saiba quanto sobra em cada prato</title>
+  <meta name="description" content="Ficha técnica, CMV e margem de cada prato do seu restaurante, bar ou delivery. Salão e delivery separados, combos, compras e ponto de equilíbrio.">
+  <meta name="theme-color" content="#0F3D7A">
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/base.css?v=5">
+  <link rel="stylesheet" href="assets/css/site.css?v=5">
+</head>
+<body>
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+  <header class="topo" id="topo">
+    <div class="wrap topo-in">
+      <a class="logo" href="#topo" aria-label="Ficha Técnica 360, início"><span class="logo-marca"><span></span></span>Ficha Técnica <b>360</b></a>
+      <nav class="nav" id="nav" aria-label="Seções do site">
+        <a href="#problema">O problema</a>
+        <a href="#demo">Demonstração</a>
+        <a href="#recursos">Recursos</a>
+        <a href="#como-funciona">Como funciona</a>
+        <a href="#planos">Planos</a>
+        <span class="nav-ctas">
+          <button class="btn btn-claro btn-sm" data-abrir-conta>Criar conta</button>
+          <a class="btn btn-primario btn-sm" href="app.html">Testar o app</a>
+        </span>
+      </nav>
+      <button class="btn btn-claro btn-icone menu-btn" id="menuBtn" aria-expanded="false" aria-controls="nav" aria-label="Abrir menu">☰</button>
+    </div>
+  </header>
+
+  <main id="conteudo">
+    <!-- HERO -->
+    <section class="hero">
+      <div class="wrap hero-in">
+        <div class="hero-txt">
+          <span class="eyebrow">Para restaurantes, bares e delivery</span>
+          <h1>Quanto sobra, de verdade, <span class="sublinhado">em cada prato?</span></h1>
+          <p class="lead">O Ficha Técnica 360 transforma receita, compra e taxa em números simples: custo da ficha, CMV, margem e o preço que protege o seu resultado. Chega de precificar no achômetro.</p>
+          <div class="hero-ctas">
+            <a class="btn btn-primario" href="app.html">Testar com dados de exemplo</a>
+            <a class="btn btn-claro" href="#demo">Calcular um prato agora</a>
+          </div>
+          <ul class="hero-pontos">
+            <li>Salão e delivery em contas separadas</li>
+            <li>Fórmulas sempre à vista</li>
+            <li>Funciona no celular e no computador</li>
+          </ul>
+        </div>
+        <div class="hero-visual" aria-label="Exemplo: para onde vai o preço de um prato">
+          <div class="comanda" id="heroComanda"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROBLEMA -->
+    <section class="secao" id="problema">
+      <div class="wrap">
+        <div class="secao-cab">
+          <span class="eyebrow">O problema</span>
+          <h2>O prato que mais vende pode ser o que menos deixa no caixa</h2>
+          <p class="muted">Multiplicar o custo por três parece seguro, até a conta incluir o que fica escondido entre a compra e a entrega.</p>
+        </div>
+        <div class="problema-grid">
+          <article class="card achometro">
+            <span class="selo selo-ruim">No achômetro</span>
+            <h3>“Custa uns R$ 10, vendo a R$ 30.”</h3>
+            <ul class="lista-x">
+              <li>Conta o peixe pelo preço do quilo inteiro, sem a limpeza</li>
+              <li>Cobra o mesmo no aplicativo e no salão</li>
+              <li>Esquece embalagem, sacola e talher</li>
+              <li>Descobre o aumento do fornecedor só no fim do mês</li>
+            </ul>
+          </article>
+          <article class="card com-ficha">
+            <span class="selo selo-ok">Com ficha técnica</span>
+            <h3>Cada centavo tem lugar na conta</h3>
+            <ul class="lista-v">
+              <li>Perda e rendimento entram no custo de cada ingrediente</li>
+              <li>Preço e margem calculados por canal de venda</li>
+              <li>Embalagens contadas só onde são usadas</li>
+              <li>Compra registrada atualiza todas as fichas na hora</li>
+            </ul>
+          </article>
+        </div>
+        <div class="custos-ocultos" id="custosOcultos"></div>
+      </div>
+    </section>
+
+    <!-- DEMO -->
+    <section class="secao secao-azul" id="demo">
+      <div class="wrap">
+        <div class="secao-cab">
+          <span class="eyebrow eyebrow-claro">Demonstração interativa</span>
+          <h2>Mude um número e veja a margem mudar</h2>
+          <p>Esta ficha usa dados de exemplo. Edite quantidades, perdas, preços de compra e o preço de venda: o cálculo é o mesmo do app.</p>
+        </div>
+        <div class="demo" id="demoApp"></div>
+      </div>
+    </section>
+
+    <!-- RECURSOS -->
+    <section class="secao" id="recursos">
+      <div class="wrap">
+        <div class="secao-cab">
+          <span class="eyebrow">Recursos</span>
+          <h2>Tudo o que mexe na sua margem, num lugar só</h2>
+          <p class="muted">Os exemplos abaixo são calculados ao vivo com o cardápio de demonstração.</p>
+        </div>
+        <div class="recursos-grid" id="recursosGrid"></div>
+      </div>
+    </section>
+
+    <!-- COMO FUNCIONA -->
+    <section class="secao secao-clara" id="como-funciona">
+      <div class="wrap">
+        <div class="secao-cab">
+          <span class="eyebrow">Como funciona</span>
+          <h2>Da nota do fornecedor ao preço do cardápio em quatro passos</h2>
+        </div>
+        <ol class="passos">
+          <li class="card"><span class="passo-n">1</span><h3>Escolha sua cozinha</h3><p>Sushi, pizza, lanches, marmitas ou outro segmento. O app começa com insumos e pratos parecidos com os seus.</p></li>
+          <li class="card"><span class="passo-n">2</span><h3>Registre o que compra</h3><p>Fornecedor, quantidade e valor da nota. O preço por quilo, litro ou unidade sai sozinho e fica no histórico.</p></li>
+          <li class="card"><span class="passo-n">3</span><h3>Monte a ficha</h3><p>Ingredientes, quantidades, perdas, rendimento e embalagens. Custo, CMV e margem aparecem enquanto você digita.</p></li>
+          <li class="card"><span class="passo-n">4</span><h3>Decida com números</h3><p>Escolha entre três preços sugeridos, compare salão e delivery e acompanhe no painel o que saiu da meta.</p></li>
+        </ol>
+        <div class="centro"><a class="btn btn-primario" href="app.html">Começar pelo meu segmento</a></div>
+      </div>
+    </section>
+
+    <!-- PLANOS -->
+    <section class="secao" id="planos">
+      <div class="wrap">
+        <div class="secao-cab">
+          <span class="eyebrow">Planos</span>
+          <h2>Planos e preços</h2>
+          <p class="muted">Os planos ainda estão sendo definidos. Esta área já está pronta para receber os valores quando eles forem decididos.</p>
+        </div>
+        <div class="planos-grid" id="planosGrid"></div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="secao secao-clara" id="duvidas">
+      <div class="wrap estreito">
+        <div class="secao-cab"><span class="eyebrow">Dúvidas</span><h2>Perguntas frequentes</h2></div>
+        <div class="faq">
+          <details class="card"><summary>O que é CMV?</summary><p>É o Custo da Mercadoria Vendida: quanto custam os ingredientes e as embalagens de um item. No Ficha Técnica 360 ele aparece em reais e em percentual do preço de venda.</p></details>
+          <details class="card"><summary>Qual a diferença entre CMV e margem?</summary><p>O CMV olha só para a mercadoria. A margem mostra o que sobra depois de também tirar impostos, taxas do canal, frete que você absorve e a parte das despesas fixas. As fórmulas ficam visíveis em cada tela.</p></details>
+          <details class="card"><summary>A tabela nutricional substitui um nutricionista?</summary><p>Não. Ela é gerada a partir da Tabela Brasileira de Composição de Alimentos (TACO) e mostra quais ingredientes não têm correspondência. O rótulo final deve ser revisado por um profissional habilitado.</p></details>
+          <details class="card"><summary>Onde ficam os meus dados neste protótipo?</summary><p>Somente no seu navegador, neste aparelho. Ainda não há contas nem servidor; se você limpar os dados do navegador, as fichas são apagadas.</p></details>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA FINAL -->
+    <section class="cta-final">
+      <div class="wrap cta-in">
+        <h2>Comece pelo prato que você mais vende.</h2>
+        <p>Em poucos minutos você sabe quanto ele custa, quanto cobrar e quanto sobra.</p>
+        <div class="hero-ctas centro">
+          <a class="btn btn-ouro" href="app.html">Testar o app</a>
+          <button class="btn btn-claro" data-abrir-conta>Criar conta</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="rodape">
+    <div class="wrap rodape-in">
+      <a class="logo logo-claro" href="#topo"><span class="logo-marca"><span></span></span>Ficha Técnica <b>360</b></a>
+      <p class="small">Protótipo de demonstração. Valores, fornecedores e pratos exibidos são fictícios. Dados nutricionais: TACO 4ª ed. (NEPA/UNICAMP).</p>
+    </div>
+  </footer>
+
+  <dialog class="dialogo" id="dlgConta" aria-labelledby="dlgContaTit">
+    <form method="dialog">
+      <h2 id="dlgContaTit">Criar conta</h2>
+      <p>O cadastro de contas ainda não está disponível nesta versão de demonstração, e nenhuma conta é criada por aqui.</p>
+      <p class="muted small">Você já pode testar o app completo com dados de exemplo. Tudo o que fizer fica salvo apenas neste navegador.</p>
+      <div class="dialogo-acoes">
+        <button class="btn btn-claro" value="fechar">Fechar</button>
+        <a class="btn btn-primario" href="app.html">Testar o app</a>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="assets/js/taco.js?v=5"></script>
+  <script src="assets/js/calc.js?v=5"></script>
+  <script src="assets/js/demo.js?v=5"></script>
+  <script src="assets/js/store.js?v=5"></script>
+  <script src="assets/js/site.js?v=5"></script>
+</body>
+</html>

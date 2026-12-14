@@ -1,0 +1,49 @@
+# Ficha Técnica 360 · protótipo
+
+Site público + app web para donos de restaurantes, bares e delivery saberem quanto sobra em cada prato.
+HTML, CSS e JavaScript puros, sem dependências nem etapa de build. Interface em português do Brasil, valores em R$.
+
+## Como executar
+
+Opção 1, abrir direto: dê dois cliques em `index.html` (site) ou `app.html` (app).
+
+Opção 2, servidor local (recomendado para testar no celular pela rede):
+
+```powershell
+py -m http.server 5360 --directory "C:\Users\Gabriel\busca skill\ficha-tecnica-360"
+```
+
+Depois abra http://localhost:5360.
+
+## Estrutura
+
+| Arquivo | O que faz |
+|---|---|
+| `index.html` | Site público: problema, demonstração interativa, recursos, como funciona, planos (sem preços), dúvidas |
+| `app.html` | App: painel, fichas, cardápio, combos, compras, despesas, nutrição, relatórios, configurações |
+| `assets/css/base.css` | Identidade visual compartilhada (azul, branco e dourado; botões e cards arredondados) |
+| `assets/css/site.css`, `assets/css/app.css` | Estilos do site e do app (inclui impressão/PDF) |
+| `assets/js/calc.js` | **Todas as fórmulas** (custo, CMV, margem, preço sugerido, ponto de equilíbrio, nutrição) |
+| `assets/js/taco.js` | Recorte de 51 alimentos da TACO 4ª ed. (NEPA/UNICAMP) |
+| `assets/js/demo.js` | Segmentos e kits de dados fictícios (sushi, pizza, lanches, marmitas, cozinha geral) |
+| `assets/js/store.js` | Armazenamento no navegador (localStorage) e regras de negócio |
+| `assets/js/app-core.js`, `app-telas.js`, `app-telas2.js` | Navegação, componentes e telas do app |
+
+## Fórmulas
+
+- Quantidade comprada = quantidade usada ÷ (1 − perda)
+- Custo por porção = Σ (quantidade comprada × preço do insumo) ÷ rendimento
+- CMV = custo por porção + embalagens do canal; CMV % = CMV ÷ preço
+- Frete do item (delivery) = frete absorvido por pedido ÷ itens por pedido (combos levam o frete inteiro)
+- Margem de contribuição = preço − CMV − frete − preço × (impostos + taxa do canal)
+- Lucro = margem de contribuição − preço × despesas fixas %; Margem = lucro ÷ preço
+- Preço sugerido = (CMV + frete) ÷ (1 − impostos − taxa − despesas fixas − margem desejada), arredondado para ,90
+- Ponto de equilíbrio = despesas fixas ÷ margem de contribuição média (ponderada pelo mix salão/delivery)
+
+## Limites deste protótipo
+
+- Não há servidor nem contas: os dados ficam só no navegador. O botão "Criar conta" explica isso e não cria nada.
+- Os planos aparecem como "A definir". Para publicar valores, preencha `PLANOS` em `assets/js/site.js`.
+- A TACO não traz açúcares totais nem adicionados: esses campos ficam em branco na tabela nutricional.
+- Itens sem correspondência na TACO são sinalizados e não entram na soma. Confira o rótulo final com um nutricionista.
+- Todos os preços, pratos, fornecedores, compras e despesas de exemplo são fictícios.
