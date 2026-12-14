@@ -1,0 +1,310 @@
+/* Ficha Técnica 360 · Área do administrador
+ * Quem decide o acesso é o banco: todas as funções admin_* conferem a tabela "admins" no Supabase.
+ * Esta página só mostra e organiza o que essas funções devolvem.
+ */
+(function () {
+  const N = FT.nuvem;
+  const $ = (s, el = document) => el.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const raiz = $('#adm'), dlg = $('#dlgCliente'), dlgCf = $('#dlgConfirma');
+  const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+  const brl = v => (v == null || v === '' ? '—' : BRL.format(+v));
+  const hojeISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  const dataBR = iso => { if (!iso) return '—'; const [a, m, d] = String(iso).slice(0, 10).split('-'); return `${d}/${m}/${a}`; };
+  const dataHora = t => (t ? new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
+  const diasAte = iso => { const [a, m, d] = iso.split('-').map(Number); const alvo = new Date(a, m - 1, d); const h = new Date(); h.setHours(0, 0, 0, 0); return Math.round((alvo - h) / 864e5); };
+  function relativo(t) {
+    if (!t) return 'nunca';
+    const min = Math.round((Date.now() - new Date(t)) / 6e4);
+    if (min < 2) return 'agora';
+    if (min < 60) return `há ${min} min`;
+    const h = Math.round(min / 60); if (h < 24) return `há ${h} h`;
+    const d = Math.round(h / 24); return d === 1 ? 'ontem' : `há ${d} dias`;
+  }
+  const dias = n => `${n} ${Math.abs(n) === 1 ? 'dia' : 'dias'}`;
+
+  function status(c) {
+    if (c.bloqueado) return { id: 'bloqueado', rot: 'Bloqueado', cls: 'selo-ruim' };
+    if (c.cancelado) return { id: 'cancelado', rot: 'Cancelado', cls: 'selo-nv' };
+    if (!c.vence_em) return { id: 'sem', rot: 'Sem cobrança', cls: 'selo-azul' };
+    const d = diasAte(c.vence_em);
+    if (d < 0) return { id: 'atrasado', rot: `Atrasado ${dias(-d)}`, cls: 'selo-ruim', d };
+    if (d <= 5) return { id: 'vence', rot: d === 0 ? 'Vence hoje' : `Vence em ${dias(d)}`, cls: 'selo-atencao', d };
+    return { id: 'emdia', rot: 'Em dia', cls: 'selo-ok', d };
+  }
+  const selo = c => { const s = status(c); return `<span class="selo ${s.cls}">${esc(s.rot)}</span>`; };
+  const nome = c => c.negocio && c.negocio !== 'Restaurante Exemplo' ? c.negocio : (c.negocio ? `${c.negocio} (exemplo)` : 'Sem dados salvos');
+  const fone = t => { const d = String(t || '').replace(/\D/g, ''); return d ? (d.length <= 11 ? '55' + d : d) : ''; };
+  const whats = (t, msg) => `https://wa.me/${fone(t)}?text=${encodeURIComponent(msg)}`;
+
+  let toastT;
+  function toast(msg, erro) {
+    const t = $('#toast'); t.textContent = msg; t.className = 'adm-toast' + (erro ? ' erro' : ''); t.hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, erro ? 6000 : 3500);
+  }
+  /* Pergunta antes de ações que mudam dados. digitar: texto que a pessoa precisa digitar para liberar o botão */
+  function confirmar({ titulo, texto, botao, perigo, digitar }) {
+    return new Promise(res => {
+      dlgCf.innerHTML = `<form method="dialog"><div class="adm-dlg-cab"><h2 id="cfTit">${esc(titulo)}</h2></div>
+        <div class="adm-corpo"><p>${texto}</p>${digitar ? `<label class="campo"><span>Digite <b>${esc(digitar)}</b> para confirmar</span><input class="input" id="cfTxt" autocomplete="off"></label>` : ''}</div>
+        <div class="adm-dlg-rod"><button class="btn btn-claro" value="nao">Cancelar</button><button class="btn ${perigo ? 'btn-perigo' : 'btn-primario'}" value="sim" id="cfOk" ${digitar ? 'disabled' : ''}>${esc(botao)}</button></div></form>`;
+      if (digitar) $('#cfTxt', dlgCf).addEventListener('input', e => { $('#cfOk', dlgCf).disabled = e.target.value.trim().toLowerCase() !== digitar.toLowerCase(); });
+      dlgCf.onclose = () => res(dlgCf.returnValue === 'sim');
+      dlgCf.showModal();
+    });
+  }
+  async function agir(btn, fn, okMsg) {
+    const rot = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = 'Aguarde…'; }
+    try { const r = await fn(); if (okMsg) toast(okMsg); return r; }
+    catch (e) { toast(e.message || 'Não foi possível concluir.', true); }
+    finally { if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = rot; } }
+  }
+
+  /* ---------- Estado ---------- */
+  let clientes = [], recebido = { total: 0, quantidade: 0 }, filtro = 'todos', busca = '', aberto = null, aba = 'resumo';
+
+  async function carregar() {
+    const h = new Date();
+    const ini = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-01`;
+    const [lista, rec] = await Promise.all([N.rpc('admin_clientes'), N.rpc('admin_recebido', { p_inicio: ini, p_fim: hojeISO() })]);
+    clientes = lista || [];
+    recebido = (rec && rec[0]) || { total: 0, quantidade: 0 };
+  }
+
+  const FILTROS = [
+    ['todos', 'Todos', () => true],
+    ['atrasado', 'Atrasados', c => status(c).id === 'atrasado'],
+    ['vence', 'Vencem em 5 dias', c => status(c).id === 'vence'],
+    ['emdia', 'Em dia', c => status(c).id === 'emdia'],
+    ['sem', 'Sem cobrança', c => status(c).id === 'sem'],
+    ['naoconf', 'E-mail não confirmado', c => !c.confirmado],
+    ['bloqueado', 'Bloqueados', c => c.bloqueado]
+  ];
+
+  function telaPrincipal() {
+    const ativos7 = clientes.filter(c => c.ultimo_login && Date.now() - new Date(c.ultimo_login) < 7 * 864e5).length;
+    const conta = id => clientes.filter(c => status(c).id === id).length;
+    const aReceber = clientes.filter(c => ['atrasado', 'vence'].includes(status(c).id)).reduce((s, c) => s + (+c.valor || 0), 0);
+    const f = FILTROS.find(x => x[0] === filtro) || FILTROS[0];
+    const q = busca.trim().toLowerCase();
+    const vis = clientes.filter(f[2]).filter(c => !q || [c.email, c.negocio, c.telefone, c.plano].some(v => String(v || '').toLowerCase().includes(q)));
+    raiz.innerHTML = `
+      <section class="adm-kpis" aria-label="Resumo">
+        <div class="adm-kpi"><div class="rot">Clientes</div><div class="val">${clientes.length}</div><div class="det">${ativos7} entraram nos últimos 7 dias</div></div>
+        <div class="adm-kpi ok"><div class="rot">Em dia</div><div class="val">${conta('emdia')}</div><div class="det">pagamento válido por mais de 5 dias</div></div>
+        <div class="adm-kpi atencao"><div class="rot">Vencem em 5 dias</div><div class="val">${conta('vence')}</div><div class="det">lembrar antes de atrasar</div></div>
+        <div class="adm-kpi ruim"><div class="rot">Atrasados</div><div class="val">${conta('atrasado')}</div><div class="det">${brl(aReceber)} a receber (atrasados e vencendo)</div></div>
+        <div class="adm-kpi ouro"><div class="rot">Recebido no mês</div><div class="val">${brl(recebido.total)}</div><div class="det">${recebido.quantidade} pagamento(s) registrado(s)</div></div>
+      </section>
+      <section class="card">
+        <div class="adm-filtros">
+          <input class="input" type="search" id="busca" placeholder="Buscar por e-mail, restaurante ou telefone" value="${esc(busca)}" aria-label="Buscar clientes">
+          <div class="dir"><button class="btn btn-claro btn-sm" id="atualizar">Atualizar</button><button class="btn btn-claro btn-sm" id="csv">Baixar planilha</button></div>
+        </div>
+        <div class="adm-filtros" role="group" aria-label="Filtrar por situação">
+          ${FILTROS.map(([id, rot, fn]) => `<button class="adm-chip" data-filtro="${id}" aria-pressed="${filtro === id}">${rot}<span class="n">${clientes.filter(fn).length}</span></button>`).join('')}
+        </div>
+        ${vis.length ? `<div class="tabela-wrap"><table class="tabela adm-tabela">
+          <thead><tr><th>Restaurante</th><th>Cadastro</th><th>Último acesso</th><th class="dir">Fichas</th><th>Cobrança</th><th>Vencimento</th><th></th></tr></thead>
+          <tbody>${vis.map(c => `<tr data-id="${c.user_id}">
+            <td><b>${esc(nome(c))}</b>${c.administrador ? ' <span class="selo selo-ouro">admin</span>' : ''}<span class="sub">${esc(c.email)}${c.confirmado ? '' : ' · e-mail não confirmado'}</span></td>
+            <td data-rot="Cadastro">${dataBR(c.criado_em)}</td>
+            <td data-rot="Último acesso">${relativo(c.ultimo_login)}</td>
+            <td data-rot="Fichas" class="dir">${c.fichas}</td>
+            <td data-rot="Cobrança">${selo(c)}<span class="sub">${esc(c.plano)}${c.valor != null ? ' · ' + brl(c.valor) : ''}</span></td>
+            <td data-rot="Vencimento">${dataBR(c.vence_em)}</td>
+            <td data-rot=""><button class="btn btn-claro btn-sm" data-abrir="${c.user_id}">Abrir</button></td>
+          </tr>`).join('')}</tbody></table></div>`
+        : `<p class="adm-vazio">${clientes.length ? 'Nenhum cliente neste filtro.' : 'Ainda não há clientes cadastrados.'}</p>`}
+      </section>`;
+    const b = $('#busca'); b.addEventListener('input', () => { busca = b.value; const pos = b.selectionStart; telaPrincipal(); const nb = $('#busca'); nb.focus(); nb.setSelectionRange(pos, pos); });
+  }
+
+  raiz.addEventListener('click', async e => {
+    const f = e.target.closest('[data-filtro]'); if (f) { filtro = f.dataset.filtro; telaPrincipal(); return; }
+    if (e.target.closest('#atualizar')) { await agir(e.target.closest('#atualizar'), carregar); telaPrincipal(); return; }
+    if (e.target.closest('#csv')) { baixarCsv(); return; }
+    const tr = e.target.closest('[data-abrir], tbody tr[data-id]'); if (tr) abrir(tr.dataset.abrir || tr.dataset.id, 'resumo');
+  });
+
+  function baixar(nomeArq, conteudo, tipo) {
+    const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: nomeArq });
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+  function baixarCsv() {
+    const col = ['negocio', 'email', 'telefone', 'plano', 'valor', 'vence_em', 'situacao', 'ultimo_pagamento', 'criado_em', 'ultimo_login', 'fichas', 'insumos', 'confirmado', 'bloqueado'];
+    const cel = v => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const linhas = clientes.map(c => col.map(k => cel(k === 'situacao' ? status(c).rot : k === 'valor' && c.valor != null ? String(c.valor).replace('.', ',') : c[k])).join(';'));
+    baixar(`clientes-ficha-tecnica-360-${hojeISO()}.csv`, '﻿' + [col.join(';'), ...linhas].join('\n'), 'text/csv;charset=utf-8');
+  }
+
+  /* ---------- Janela do cliente ---------- */
+  const cli = () => clientes.find(c => c.user_id === aberto);
+  const ABAS = [['resumo', 'Resumo'], ['cobranca', 'Cobrança'], ['suporte', 'Suporte'], ['historico', 'Histórico']];
+
+  function abrir(id, novaAba) {
+    aberto = id; if (novaAba) aba = novaAba;
+    const c = cli(); if (!c) return;
+    dlg.innerHTML = `<div class="adm-dlg-cab"><div><h2 id="dlgTit">${esc(nome(c))}</h2><div class="muted">${esc(c.email)} · ${selo(c)}</div></div>
+        <button class="btn btn-fantasma btn-sm fechar" data-fechar aria-label="Fechar">✕</button></div>
+      <div class="adm-abas" role="tablist">${ABAS.map(([k, r]) => `<button role="tab" data-aba="${k}" aria-selected="${aba === k}">${r}</button>`).join('')}</div>
+      <div class="adm-corpo" id="corpo" role="tabpanel"><p class="muted">Carregando…</p></div>`;
+    if (!dlg.open) dlg.showModal();
+    ({ resumo: abaResumo, cobranca: abaCobranca, suporte: abaSuporte, historico: abaHistorico })[aba](c, $('#corpo', dlg));
+  }
+  dlg.addEventListener('click', e => {
+    if (e.target === dlg || e.target.closest('[data-fechar]')) { dlg.close(); return; }
+    const a = e.target.closest('[data-aba]'); if (a) abrir(aberto, a.dataset.aba);
+  });
+  dlg.addEventListener('close', () => { aberto = null; });
+  async function recarregarCliente() { await carregar(); telaPrincipal(); if (aberto && cli()) abrir(aberto); else if (dlg.open) dlg.close(); }
+
+  function abaResumo(c, el) {
+    el.innerHTML = `<dl class="adm-fatos">
+        <div><dt>Restaurante</dt><dd>${esc(c.negocio || '—')}</dd></div>
+        <div><dt>Tipo de cozinha</dt><dd>${esc(c.segmento || '—')}</dd></div>
+        <div><dt>Cadastro</dt><dd>${dataHora(c.criado_em)}</dd></div>
+        <div><dt>Último acesso</dt><dd>${dataHora(c.ultimo_login)}</dd></div>
+        <div><dt>Último salvamento</dt><dd>${dataHora(c.salvo_em)}</dd></div>
+        <div><dt>E-mail confirmado</dt><dd>${c.confirmado ? 'Sim' : 'Não'}</dd></div>
+        <div><dt>Fichas · insumos · compras</dt><dd>${c.fichas} · ${c.insumos} · ${c.compras}</dd></div>
+        <div><dt>Tamanho dos dados</dt><dd>${c.tamanho_kb} KB</dd></div>
+        <div><dt>Telefone</dt><dd>${esc(c.telefone || '—')}</dd></div>
+      </dl>
+      ${c.observacoes ? `<p class="small"><b>Anotações:</b> ${esc(c.observacoes)}</p>` : ''}
+      <div class="adm-acoes">
+        ${c.telefone ? `<a class="btn btn-ouro btn-sm" target="_blank" rel="noopener" href="${whats(c.telefone, `Olá! Aqui é do Ficha Técnica 360. Tudo certo com o app?`)}">Chamar no WhatsApp</a>` : ''}
+        <a class="btn btn-claro btn-sm" href="mailto:${esc(c.email)}?subject=${encodeURIComponent('Ficha Técnica 360')}">Enviar e-mail</a>
+        <button class="btn btn-claro btn-sm" id="verFichas" ${c.salvo_em ? '' : 'disabled'}>Ver fichas do cliente</button>
+      </div>
+      <div id="fichasCli"></div>
+      <p class="tiny muted">Abrir as fichas fica registrado no histórico do cliente. Use só para atendimento.</p>`;
+    $('#verFichas', el).onclick = e => agir(e.target, async () => {
+      const d = await N.rpc('admin_dados', { p_cliente: c.user_id });
+      const fichas = (d && d.fichas) || [];
+      $('#fichasCli', el).innerHTML = `<div class="adm-secao"><h3>Fichas (${fichas.length})</h3>${fichas.length ? `<ul class="adm-fichas">${fichas.map(f => `<li>${esc(f.nome)}${f.demo ? ' <span class="tiny muted">(exemplo)</span>' : ''}</li>`).join('')}</ul>` : '<p class="muted">Nenhuma ficha.</p>'}</div>`;
+    });
+  }
+
+  async function abaCobranca(c, el) {
+    const s = status(c);
+    const msgCobranca = c.vence_em ? (s.id === 'atrasado'
+      ? `Olá! Aqui é do Ficha Técnica 360. A mensalidade${c.valor != null ? ' de ' + brl(c.valor) : ''} venceu em ${dataBR(c.vence_em)}. Consegue acertar? Qualquer dúvida, é só responder.`
+      : `Olá! Aqui é do Ficha Técnica 360. Passando para lembrar que a mensalidade${c.valor != null ? ' de ' + brl(c.valor) : ''} vence em ${dataBR(c.vence_em)}.`) : '';
+    el.innerHTML = `
+      <form class="adm-form" id="fAss">
+        <label class="campo"><span>Plano</span><input class="input" name="plano" value="${esc(c.plano)}" maxlength="60"></label>
+        <label class="campo"><span>Valor mensal (R$)</span><input class="input" name="valor" inputmode="decimal" value="${c.valor != null ? String(c.valor).replace('.', ',') : ''}" placeholder="0,00"></label>
+        <label class="campo"><span>Próximo vencimento</span><input class="input" type="date" name="vence" value="${c.vence_em || ''}"></label>
+        <label class="campo"><span>WhatsApp do cliente</span><input class="input" name="telefone" inputmode="tel" value="${esc(c.telefone || '')}" placeholder="(16) 99999-9999"></label>
+        <label class="campo todo"><span>Anotações</span><input class="input" name="obs" value="${esc(c.observacoes || '')}" maxlength="500" placeholder="Ex.: paga todo dia 10 por Pix"></label>
+        <label class="campo todo" style="flex-direction:row;gap:.5rem;align-items:center"><input type="checkbox" name="cancelado" ${c.cancelado ? 'checked' : ''}> <span>Assinatura cancelada</span></label>
+        <div class="todo adm-acoes" style="margin:0"><button class="btn btn-primario btn-sm" type="submit">Salvar cobrança</button>
+          ${c.telefone && msgCobranca ? `<a class="btn btn-ouro btn-sm" target="_blank" rel="noopener" href="${whats(c.telefone, msgCobranca)}">${s.id === 'atrasado' ? 'Cobrar no WhatsApp' : 'Lembrar no WhatsApp'}</a>` : ''}</div>
+      </form>
+      <div class="adm-secao"><h3>Registrar pagamento</h3>
+        <form class="adm-form" id="fPag">
+          <label class="campo"><span>Valor (R$)</span><input class="input" name="valor" inputmode="decimal" required value="${c.valor != null ? String(c.valor).replace('.', ',') : ''}"></label>
+          <label class="campo"><span>Data do pagamento</span><input class="input" type="date" name="data" required value="${hojeISO()}"></label>
+          <label class="campo"><span>Forma</span><select class="input" name="forma"><option>Pix</option><option>Dinheiro</option><option>Cartão</option><option>Boleto</option><option>Transferência</option><option>Outro</option></select></label>
+          <label class="campo"><span>Meses pagos</span><input class="input" type="number" name="meses" min="0" max="24" value="1"></label>
+          <label class="campo todo"><span>Referência (opcional)</span><input class="input" name="ref" maxlength="120" placeholder="Ex.: dezembro/2026"></label>
+          <div class="todo"><button class="btn btn-ouro btn-sm" type="submit">Registrar pagamento</button> <span class="tiny muted">O vencimento avança pelos meses pagos.</span></div>
+        </form>
+      </div>
+      <div class="adm-secao"><h3>Pagamentos</h3><div id="pags"><p class="muted">Carregando…</p></div></div>`;
+    const num = v => { const t = String(v || '').trim(); if (!t) return null; const n = +t.replace(/\./g, '').replace(',', '.'); return isFinite(n) ? n : NaN; };
+    $('#fAss', el).onsubmit = e => {
+      e.preventDefault(); const f = e.target; const valor = num(f.valor.value);
+      if (Number.isNaN(valor) || valor < 0) { toast('Confira o valor mensal.', true); return; }
+      agir(f.querySelector('[type=submit]'), async () => {
+        await N.rpc('admin_salvar_assinatura', { p_cliente: c.user_id, p_plano: f.plano.value, p_valor: valor, p_vence: f.vence.value || null, p_telefone: f.telefone.value, p_observacoes: f.obs.value, p_cancelado: f.cancelado.checked });
+        await recarregarCliente();
+      }, 'Cobrança salva.');
+    };
+    $('#fPag', el).onsubmit = e => {
+      e.preventDefault(); const f = e.target; const valor = num(f.valor.value);
+      if (valor == null || Number.isNaN(valor) || valor < 0) { toast('Digite o valor pago.', true); f.valor.focus(); return; }
+      agir(f.querySelector('[type=submit]'), async () => {
+        const novo = await N.rpc('admin_registrar_pagamento', { p_cliente: c.user_id, p_valor: valor, p_pago_em: f.data.value, p_forma: f.forma.value, p_referencia: f.ref.value, p_meses: +f.meses.value || 0 });
+        await recarregarCliente();
+        toast(`Pagamento de ${brl(valor)} registrado.${novo ? ' Novo vencimento: ' + dataBR(novo) + '.' : ''}`);
+      });
+    };
+    try {
+      const pags = await N.rpc('admin_pagamentos', { p_cliente: c.user_id });
+      if (!el.isConnected) return;
+      $('#pags', el).innerHTML = pags.length ? `<ul class="adm-lista">${pags.map(p => `<li><span><b>${brl(p.valor)}</b> · ${dataBR(p.pago_em)}${p.forma ? ' · ' + esc(p.forma) : ''}${p.referencia ? `<br><span class="sub">${esc(p.referencia)}</span>` : ''}</span><button class="btn btn-fantasma btn-sm" data-apagar-pag="${p.id}" data-valor="${p.valor}">Apagar</button></li>`).join('')}</ul>` : '<p class="muted">Nenhum pagamento registrado.</p>';
+      el.querySelectorAll('[data-apagar-pag]').forEach(b => b.onclick = async () => {
+        if (!(await confirmar({ titulo: 'Apagar pagamento?', texto: `O pagamento de <b>${brl(b.dataset.valor)}</b> sai da lista. O vencimento não muda sozinho: ajuste em "Próximo vencimento" se precisar.`, botao: 'Apagar pagamento', perigo: true }))) return;
+        agir(b, async () => { await N.rpc('admin_apagar_pagamento', { p_id: +b.dataset.apagarPag }); await recarregarCliente(); }, 'Pagamento apagado.');
+      });
+    } catch (e) { if (el.isConnected) $('#pags', el).innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+  }
+
+  async function abaSuporte(c, el) {
+    const euMesmo = N.usuario && c.user_id === N.usuario.id;
+    el.innerHTML = `<div class="adm-ferramentas">
+      <div class="adm-ferramenta"><p><b>Esqueceu a senha</b>Envia para ${esc(c.email)} um link para criar uma senha nova.</p><button class="btn btn-claro btn-sm" id="tSenha">Enviar link de nova senha</button></div>
+      ${c.confirmado ? '' : `<div class="adm-ferramenta"><p><b>Não recebeu a confirmação</b>Envia de novo o e-mail de confirmação, ou confirme você mesmo se já conferiu que o e-mail é da pessoa.</p><span class="adm-acoes" style="margin:0"><button class="btn btn-claro btn-sm" id="tReenviar">Reenviar e-mail</button><button class="btn btn-claro btn-sm" id="tConfirmar">Confirmar agora</button></span></div>`}
+      <div class="adm-ferramenta"><p><b>Cópia dos dados</b>Baixa um arquivo com tudo o que o cliente salvou (fichas, compras, configurações).</p><button class="btn btn-claro btn-sm" id="tBackup" ${c.salvo_em ? '' : 'disabled'}>Baixar cópia</button></div>
+      <div class="adm-ferramenta"><p><b>Apagou algo sem querer</b>Volte os dados para uma versão anterior. O app guarda uma versão a cada 3 horas de uso, até 15.</p><button class="btn btn-claro btn-sm" id="tVersoes">Ver versões</button></div>
+      <div id="versoes"></div>
+      <div class="adm-ferramenta ${c.bloqueado ? '' : 'perigo'}"><p><b>${c.bloqueado ? 'Acesso bloqueado' : 'Bloquear acesso'}</b>${c.bloqueado ? 'O cliente não consegue entrar. Os dados continuam guardados.' : 'Impede o cliente de entrar (por exemplo, por falta de pagamento). Os dados não são apagados.'}</p><button class="btn ${c.bloqueado ? 'btn-claro' : 'btn-perigo'} btn-sm" id="tBloq" ${euMesmo ? 'disabled title="Não dá para bloquear a própria conta"' : ''}>${c.bloqueado ? 'Desbloquear' : 'Bloquear'}</button></div>
+      <div class="adm-ferramenta perigo"><p><b>Apagar cliente</b>Apaga a conta, as fichas, as versões e os pagamentos registrados. Não tem como desfazer.</p><button class="btn btn-perigo btn-sm" id="tApagar" ${euMesmo ? 'disabled title="Para apagar a própria conta, use Configurações no app"' : ''}>Apagar cliente</button></div>
+    </div>`;
+    $('#tSenha', el).onclick = e => agir(e.target, async () => { await N.recuperar(c.email); await N.rpc('admin_registrar', { p_cliente: c.user_id, p_acao: 'enviou link de nova senha' }); }, 'Link de nova senha enviado.');
+    if ($('#tReenviar', el)) $('#tReenviar', el).onclick = e => agir(e.target, async () => { await N.reenviarConfirmacao(c.email); await N.rpc('admin_registrar', { p_cliente: c.user_id, p_acao: 'reenviou a confirmação' }); }, 'E-mail de confirmação reenviado.');
+    if ($('#tConfirmar', el)) $('#tConfirmar', el).onclick = async e => {
+      if (!(await confirmar({ titulo: 'Confirmar o e-mail?', texto: `Confirme só se tiver certeza de que <b>${esc(c.email)}</b> é da pessoa que falou com você.`, botao: 'Confirmar e-mail' }))) return;
+      agir(e.target, async () => { await N.rpc('admin_confirmar_email', { p_cliente: c.user_id }); await recarregarCliente(); }, 'E-mail confirmado. O cliente já pode entrar.');
+    };
+    $('#tBackup', el).onclick = e => agir(e.target, async () => {
+      const d = await N.rpc('admin_dados', { p_cliente: c.user_id });
+      baixar(`backup-${(c.negocio || c.email).replace(/[^\w.-]+/g, '-').toLowerCase()}-${hojeISO()}.json`, JSON.stringify(d, null, 2), 'application/json');
+    }, 'Cópia baixada.');
+    $('#tVersoes', el).onclick = e => agir(e.target, async () => {
+      const vs = await N.rpc('admin_versoes', { p_cliente: c.user_id });
+      const box = $('#versoes', el);
+      box.innerHTML = vs.length ? `<ul class="adm-lista">${vs.map(v => `<li><span><b>${dataHora(v.versao_de || v.guardado_em)}</b><br><span class="sub">${v.fichas} fichas · ${v.tamanho_kb} KB${v.motivo !== 'automatico' ? ' · ' + esc(v.motivo) : ''}</span></span><button class="btn btn-claro btn-sm" data-restaurar="${v.id}" data-quando="${esc(dataHora(v.versao_de || v.guardado_em))}">Restaurar</button></li>`).join('')}</ul>`
+        : '<p class="muted small">Ainda não há versões anteriores. Elas começam a ser guardadas conforme o cliente usa o app.</p>';
+      box.querySelectorAll('[data-restaurar]').forEach(b => b.onclick = async () => {
+        if (!(await confirmar({ titulo: 'Restaurar esta versão?', texto: `Os dados do cliente voltam para <b>${b.dataset.quando}</b>. A versão atual fica guardada nas versões, então dá para voltar atrás.<br><br>Peça para o cliente <b>fechar o app</b> antes e abrir de novo depois, para não sobrescrever.`, botao: 'Restaurar' }))) return;
+        agir(b, async () => { await N.rpc('admin_restaurar_versao', { p_versao: +b.dataset.restaurar }); await recarregarCliente(); }, 'Versão restaurada.');
+      });
+    });
+    $('#tBloq', el).onclick = async e => {
+      const bloquear = !c.bloqueado;
+      if (bloquear && !(await confirmar({ titulo: 'Bloquear o acesso?', texto: `<b>${esc(c.email)}</b> não vai conseguir entrar até você desbloquear. Se o app estiver aberto, a pessoa sai em até 1 hora.`, botao: 'Bloquear', perigo: true }))) return;
+      agir(e.target, async () => { await N.rpc('admin_bloquear', { p_cliente: c.user_id, p_bloquear: bloquear }); await recarregarCliente(); }, bloquear ? 'Acesso bloqueado.' : 'Acesso liberado.');
+    };
+    $('#tApagar', el).onclick = async e => {
+      if (!(await confirmar({ titulo: 'Apagar o cliente?', texto: `A conta <b>${esc(c.email)}</b> e todos os dados dela serão apagados para sempre. Baixe uma cópia antes, se precisar.`, botao: 'Apagar para sempre', perigo: true, digitar: c.email }))) return;
+      agir(e.target, async () => { await N.rpc('admin_apagar_cliente', { p_cliente: c.user_id }); await recarregarCliente(); }, 'Cliente apagado.');
+    };
+  }
+
+  async function abaHistorico(c, el) {
+    try {
+      const h = await N.rpc('admin_historico', { p_cliente: c.user_id });
+      if (!el.isConnected) return;
+      el.innerHTML = `<p class="small muted">Tudo o que um administrador fez nesta conta.</p>` + (h.length ? `<ul class="adm-lista">${h.map(x => `<li><span><b>${esc(x.acao)}</b><br><span class="sub">${dataHora(x.em)} · ${esc(x.admin_email || '—')}</span></span></li>`).join('')}</ul>` : '<p class="muted">Nenhuma ação registrada.</p>');
+    } catch (e) { el.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+  }
+
+  /* ---------- Entrada ---------- */
+  function topo() {
+    $('#topoDir').innerHTML = N.usuario ? `<span>${esc(N.usuario.email)}</span><a class="btn btn-claro btn-sm" href="app.html">Abrir o app</a><button class="btn btn-fantasma btn-sm" id="sair" style="color:#fff">Sair</button>` : '';
+    const s = $('#sair'); if (s) s.onclick = async () => { await N.sair(); location.reload(); };
+  }
+  (async () => {
+    if (!N.ativo) { raiz.innerHTML = '<div class="adm-aviso card"><h1>Contas desligadas</h1><p>Preencha assets/js/nuvem-config.js para usar a administração.</p></div>'; return; }
+    const u = await N.sessao();
+    topo();
+    if (!u) { raiz.innerHTML = '<div class="adm-aviso card"><h1>Administração</h1><p>Entre com a conta de administrador.</p><p><a class="btn btn-ouro" href="conta.html?voltar=admin#entrar">Entrar</a></p></div>'; return; }
+    if (!(await N.souAdmin())) { raiz.innerHTML = `<div class="adm-aviso card"><h1>Acesso restrito</h1><p>A conta <b>${esc(u.email)}</b> não é de administrador.</p><p><a class="btn btn-claro" href="app.html">Voltar ao app</a></p></div>`; return; }
+    try { await carregar(); telaPrincipal(); }
+    catch (e) { raiz.innerHTML = `<div class="adm-aviso card"><h1>Não foi possível carregar</h1><p>${esc(e.message)}</p><p><button class="btn btn-claro" onclick="location.reload()">Tentar de novo</button></p></div>`; }
+  })();
+})();

@@ -130,11 +130,12 @@
 
   /* ---------- conta e nuvem ---------- */
   const N = FT.nuvem;
+  let ehAdmin = false;
   function statusNuvem() {
     if (!N || !N.ativo) return 'Dados salvos só neste navegador.';
     if (!N.usuario) return 'Dados só neste navegador. <a href="conta.html#criar">Criar conta grátis</a> ou <a href="conta.html#entrar">entrar</a> para salvar na nuvem.';
     const cor = N.estado === 'erro' || N.estado === 'offline' ? 'cor-atencao' : '';
-    return `<span class="${cor}">${N.estado === 'salvo' ? '☁️ ' : ''}${esc(N.rotulo())}</span><br><span class="tiny">${esc(N.usuario.email)}</span>`;
+    return `<span class="${cor}">${N.estado === 'salvo' ? '☁️ ' : ''}${esc(N.rotulo())}</span><br><span class="tiny">${esc(N.usuario.email)}</span>${ehAdmin ? '<br><a href="admin.html">Administração</a>' : ''}`;
   }
   const atualizarStatus = () => { const el = document.getElementById('nuvemStatus'); if (el) el.innerHTML = statusNuvem(); };
   function escolherVersao({ remotoEm, localDeOutraConta }) {
@@ -336,6 +337,7 @@
       const r = await Promise.race([sync, new Promise(res => setTimeout(() => { atrasou = true; res('demorou'); }, 10000))]);
       if (r === 'baixou') toast('Dados da sua conta carregados.');
       if (r === 'enviou') toast('Suas fichas foram salvas na sua conta.');
+      N.souAdmin().then(a => { ehAdmin = a; if (a) atualizarStatus(); }).catch(() => {});
       if (atrasou) sync.then(v => { if (v === 'baixou') { render(); toast('Dados da sua conta carregados.'); } });
     }
     render();

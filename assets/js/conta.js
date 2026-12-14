@@ -31,7 +31,7 @@
       <form id="f" class="campos" novalidate>${campoSenha('cSenha', 'Senha nova', true)}${campoSenha('cSenha2', 'Repita a senha nova', true).replace(`<span class="ajuda">${AJUDA_SENHA}</span>`, '')}
         <div class="campo todo"><button class="btn btn-primario" type="submit">Salvar senha nova</button></div></form><div id="msg"></div>`,
     confirmada: () => `<h1>E-mail confirmado</h1><p>Sua conta está pronta.</p><p><a class="btn btn-ouro" href="app.html">Abrir o app</a></p>`,
-    logado: () => `<h1>Você já está na sua conta</h1><p class="muted">${esc(N.usuario.email)}</p><p><a class="btn btn-ouro" href="app.html">Abrir o app</a></p><p class="links-conta"><button type="button" class="btn btn-fantasma btn-sm" id="sair">Sair da conta</button></p>`,
+    logado: () => `<h1>Você já está na sua conta</h1><p class="muted">${esc(N.usuario.email)}</p><p><a class="btn btn-ouro" href="${destino()}">${destino() === 'admin.html' ? 'Abrir a administração' : 'Abrir o app'}</a></p><p class="links-conta"><button type="button" class="btn btn-fantasma btn-sm" id="sair">Sair da conta</button></p>`,
     desligado: () => `<h1>Contas em breve</h1><p>O cadastro de contas ainda não está ligado neste site, e nenhuma conta é criada por aqui.</p><p class="muted small">Você já pode usar o app completo. Os dados ficam salvos neste navegador.</p><p><a class="btn btn-ouro" href="app.html">Testar o app</a></p>`
   };
 
@@ -61,7 +61,7 @@
     if (nome === 'criar' && !f.querySelector('#cAceite').checked) return erro('Para criar a conta, aceite os termos de uso e a política de privacidade.', 'cAceite');
     const rotulo = btn.textContent; btn.disabled = true; btn.textContent = 'Aguarde…'; msg.innerHTML = '';
     try {
-      if (nome === 'entrar') { await N.entrar(val('cEmail'), val('cSenha')); location.href = 'app.html'; return; }
+      if (nome === 'entrar') { await N.entrar(val('cEmail'), val('cSenha')); location.href = destino(); return; }
       if (nome === 'criar') {
         const r = await N.criarConta(val('cEmail'), val('cSenha'));
         if (r.precisaConfirmar) { raiz.innerHTML = `<h1>Confira o seu e-mail</h1><p>Enviamos um link de confirmação para <b>${esc(val('cEmail'))}</b>. Abra o e-mail e toque no link para ativar a conta.</p><p class="muted small">Não chegou em alguns minutos? Veja a caixa de spam ou lixo eletrônico.</p><p class="links-conta"><a href="#entrar">Já confirmei: entrar</a></p>`; return; }
@@ -73,6 +73,8 @@
     btn.disabled = false; btn.textContent = rotulo;
   }
 
+  // depois de entrar, volta para a página de onde a pessoa veio (só as páginas do próprio site)
+  const destino = () => (new URLSearchParams(location.search).get('voltar') === 'admin' ? 'admin.html' : 'app.html');
   const telaDoHash = () => (location.hash.replace('#', '') || 'entrar');
   window.addEventListener('hashchange', () => mostrar(telaDoHash()));
   (async () => {

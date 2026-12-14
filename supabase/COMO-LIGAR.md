@@ -33,3 +33,9 @@ Mande essas duas informações para o Claude, ou edite `assets/js/nuvem-config.j
 - O projeto é pausado depois de cerca de uma semana sem nenhum acesso. Para voltar, clique em **Restore** no painel.
 - O e-mail de confirmação padrão do Supabase manda poucos e-mails por hora. Para muitos cadastros, configure um SMTP próprio (Resend, Brevo) em **Authentication › Emails › SMTP Settings**.
 - Fotos de pratos ficam dentro dos dados da conta. Se muitos clientes subirem muitas fotos, o espaço grátis do banco acaba antes.
+
+## Área do administrador
+1. Rode `supabase/admin.sql` no SQL Editor.
+2. Para tornar alguém administrador, rode (trocando o e-mail):
+   `insert into public.admins (user_id) select id from auth.users where email = 'EMAIL' on conflict do nothing;`
+3. Abra `admin.html` e entre com essa conta.

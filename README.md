@@ -33,6 +33,7 @@ Depois abra http://localhost:5360.
 | `conta.html`, `assets/js/conta.js` | Entrar, criar conta, esqueci a senha |
 | `assets/js/nuvem.js`, `assets/js/nuvem-config.js` | Salvamento na nuvem (Supabase). Vazio = só navegador |
 | `supabase/` | Tabela, regras de segurança e o passo a passo para ligar (`COMO-LIGAR.md`) |
+| `admin.html`, `assets/js/admin.js` | Área do administrador: clientes, cobrança manual, suporte. O acesso é conferido no banco (`supabase/admin.sql`) |
 | `assets/js/app-core.js`, `app-telas.js`, `app-telas2.js` | Navegação, componentes e telas do app |
 
 ## Fórmulas

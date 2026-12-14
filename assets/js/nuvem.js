@@ -88,7 +88,7 @@
     if (!sb) return;
     clearTimeout(timer);
     try { await sb.auth.signOut(); } catch (e) { /* mesmo sem internet, limpa o aparelho */ }
-    usuario = null; gravarMarca(null);
+    usuario = null; adminCache = null; gravarMarca(null);
     if (FT.store) FT.store.limparTudo(); else localStorage.removeItem('ft360:v1');
     mudar('local');
   }
@@ -162,6 +162,31 @@
     return r === 'aparelho' ? usarAparelho() : usarNuvem();
   }
 
+  /* ---------- Administrador ---------- */
+  let adminCache = null;
+  async function souAdmin() {
+    if (adminCache !== null) return adminCache;
+    if (!(await sessao())) return false;
+    const { data, error } = await sb.rpc('eh_admin');
+    adminCache = !error && data === true;
+    return adminCache;
+  }
+  async function rpc(nome, args) {
+    await exigir();
+    const { data, error } = await sb.rpc(nome, args || {});
+    if (error) {
+      if (error.code === '42501') throw new Error('Acesso restrito ao administrador.');
+      throw new Error(error.message && !/fetch|network/i.test(error.message) ? error.message : traduzir(error).message);
+    }
+    return data;
+  }
+  /* Envia de novo o e-mail de confirmação de cadastro de outra pessoa (usado no suporte) */
+  async function reenviarConfirmacao(email) {
+    await exigir();
+    const { error } = await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: base() + 'conta.html#confirmada' } });
+    if (error) throw traduzir(error);
+  }
+
   const ROTULOS = {
     desligado: 'Dados salvos só neste navegador.',
     local: 'Dados só neste navegador.',
@@ -172,7 +197,7 @@
   };
 
   FT.nuvem = {
-    ativo, pronto, sessao, entrar, criarConta, recuperar, novaSenha, sair, apagarConta, aoMudarSessao,
+    ativo, pronto, sessao, souAdmin, rpc, reenviarConfirmacao, entrar, criarConta, recuperar, novaSenha, sair, apagarConta, aoMudarSessao,
     agendar, sincronizar,
     get usuario() { return usuario; },
     get estado() { return estado; },
