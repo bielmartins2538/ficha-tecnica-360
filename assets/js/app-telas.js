@@ -213,7 +213,7 @@
             <div class="campos" style="margin-top:1rem">
               <div class="campo"><label for="eCat">Categoria</label><input class="input" id="eCat" data-f="categoria" list="listaCats" value="${esc(f.categoria)}"><datalist id="listaCats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
               <div class="campo"><label for="eEmoji">Ícone</label><input class="input" id="eEmoji" data-f="emoji" value="${esc(f.emoji || '')}" maxlength="4"></div>
-              ${FT.p3d ? `<div class="campo"><label for="e3d">Imagem 3D</label><select class="input" id="e3d" data-f="modelo3d"><option value="">Automática (pelo nome)</option>${FT.p3d.MODELOS.map(m => `<option value="${m.id}" ${f.modelo3d === m.id ? 'selected' : ''}>${esc(m.nome)}</option>`).join('')}<option value="nenhum" ${f.modelo3d === 'nenhum' ? 'selected' : ''}>Nenhuma (usar o ícone)</option></select></div>` : ''}
+              ${FT.pratos ? `<div class="campo"><label for="e3d">Imagem do prato</label><select class="input" id="e3d" data-f="modelo3d"><option value="">Automática (pelo nome)</option>${FT.pratos.MODELOS.map(m => `<option value="${m.id}" ${f.modelo3d === m.id ? 'selected' : ''}>${esc(m.nome)}</option>`).join('')}<option value="nenhum" ${f.modelo3d === 'nenhum' ? 'selected' : ''}>Nenhuma (usar o ícone)</option></select></div>` : ''}
               <div class="campo"><label for="eRend">Rendimento</label>${grupo(campoNum('id="eRend" data-fn="rendimento"', f.rendimento), { suf: 'porções' })}</div>
               <div class="campo"><label for="ePorc">Porção</label><input class="input" id="ePorc" data-f="porcaoDesc" value="${esc(f.porcaoDesc || '')}" placeholder="Ex.: 8 peças"></div>
               <div class="campo largo"><label for="ePeso">Peso final da receita</label>${grupo(campoNum('id="ePeso" data-fn="pesoFinal"', f.pesoFinal), { suf: 'g' })}<span class="ajuda">Opcional. Usado na tabela nutricional (depois do preparo).</span></div>
@@ -267,8 +267,6 @@
         </aside>
       </div>`,
       montar(el) {
-        const girar3d = () => { if (!FT.p3d || f.foto) return; const id = FT.p3d.modeloDe(f); const box = $('#fotoBox .foto-prato', el); if (id && box) { box.classList.add('vivo'); FT.p3d.mostrar(box, id); } };
-        girar3d();
         const marcarSalvo = () => { const s = $('#salvo'); if (s) { s.textContent = '✓ Salvo'; setTimeout(() => { if (s) s.textContent = ''; }, 1500); } };
         const atualizar = () => {
           f.ingredientes.forEach((l, i) => { const c = $(`[data-custo-l="${i}"]`, el); if (c) { const ins = store.insumo(l.insumoId); c.textContent = ins ? fmt.brl(calc.linha(l, ins).custo) : '—'; } });
@@ -289,7 +287,7 @@
           else if (t.dataset.l && t.tagName === 'INPUT') { const i = +t.closest('[data-idx]').dataset.idx; const v = fmt.parse(t.value); f.ingredientes[i][t.dataset.l] = t.dataset.l === 'perda' ? (isFinite(v) ? Math.min(v, 95) / 100 : 0) : (isFinite(v) ? v : 0); }
           else if (t.dataset.e && t.tagName === 'INPUT') { const i = +t.closest('[data-eidx]').dataset.eidx; const v = fmt.parse(t.value); f.embalagens[i].qtd = isFinite(v) ? v : 0; }
           else return;
-          if (/^(emoji|modelo3d|nome)$/.test(t.dataset.f) && !f.foto) { $('#fotoBox', el).innerHTML = fotoHtml(f); girar3d(); }
+          if (/^(emoji|modelo3d|nome)$/.test(t.dataset.f) && !f.foto) { $('#fotoBox', el).innerHTML = fotoHtml(f); }
           atualizar(); salvarDepois(marcarSalvo);
         });
         el.addEventListener('change', e => {

@@ -27,7 +27,7 @@ Depois abra http://localhost:5360.
 | `assets/js/taco.js` | Recorte de 51 alimentos da TACO 4ª ed. (NEPA/UNICAMP) |
 | `assets/js/demo.js` | Segmentos e kits de dados fictícios (sushi, pizza, lanches, marmitas, cozinha geral) |
 | `assets/js/store.js` | Armazenamento no navegador (localStorage) e regras de negócio |
-| `assets/js/pratos3d.js` | Pratos em 3D feitos em código com three.js (carregado de cdn.jsdelivr.net): mesa giratória do site, miniaturas do cardápio e prato girando no editor. A imagem 3D é escolhida pelo nome do prato ou no campo "Imagem 3D" da ficha |
+| `assets/js/pratos.js` + `assets/img/pratos/` | Imagens ilustrativas fixas de cada prato (geradas uma vez a partir de modelos feitos em código). A imagem é escolhida pelo nome do prato ou no campo "Imagem do prato" da ficha |
 | `assets/js/app-core.js`, `app-telas.js`, `app-telas2.js` | Navegação, componentes e telas do app |
 
 ## Fórmulas
@@ -44,7 +44,7 @@ Depois abra http://localhost:5360.
 ## Limites deste protótipo
 
 - Não há servidor nem contas: os dados ficam só no navegador. O botão "Criar conta" explica isso e não cria nada.
-- Os pratos 3D são ilustrações, não fotos. Sem internet para baixar o three.js, o site e o app voltam a usar o ícone do prato.
+- As imagens dos pratos são ilustrações, não fotos. A foto enviada pelo usuário sempre tem prioridade.
 - Os planos aparecem como "A definir". Para publicar valores, preencha `PLANOS` em `assets/js/site.js`.
 - A TACO não traz açúcares totais nem adicionados: esses campos ficam em branco na tabela nutricional.
 - Itens sem correspondência na TACO são sinalizados e não entram na soma. Confira o rótulo final com um nutricionista.

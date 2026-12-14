@@ -33,7 +33,7 @@
   const pratosVitrine = VITRINE.map(([kit, i, desc]) => {
     store.emMemoria(kit);
     const f = store.get().fichas[i];
-    return { nome: f.nome, desc, modelo: FT.p3d ? FT.p3d.modeloDe(f) : null, emoji: f.emoji, kit, salao: store.fichaCalc(f, 'salao'), delivery: store.fichaCalc(f, 'delivery') };
+    return { nome: f.nome, desc, modelo: FT.pratos ? FT.pratos.modeloDe(f) : null, emoji: f.emoji, kit, salao: store.fichaCalc(f, 'salao'), delivery: store.fichaCalc(f, 'delivery') };
   });
 
   /* ---------- Dados de demonstração em memória (não altera nada salvo no app) ---------- */
@@ -83,22 +83,31 @@
       ${barra(r)}
       <div class="vit-rodape"><span class="selo selo-${st.id}"><span aria-hidden="true">${st.icone}</span>${st.rotulo}</span><span class="tiny">Margem ${fmt.pct(r.margem)} · Exemplo de demonstração</span></div>`;
   }
-  let mesaCtl = null;
-  const irVit = i => { atualVit = (i + pratosVitrine.length) % pratosVitrine.length; renderVitrine(); };
-  if (FT.p3d) {
-    try { mesaCtl = FT.p3d.mesa($('#mesa'), pratosVitrine.map(p => p.modelo), irVit); } catch (e) { mesaCtl = null; }
+  /* Mesa giratória: pratos parados em volta da mesa; a mesa gira quando você clica e o fundo troca de cor */
+  const CORES_VIT = ['#0F3B47', '#173A2B', '#4B1626', '#5C1D14', '#24461F', '#5A3410', '#5E4208', '#2E3646'];
+  const N = pratosVitrine.length, PASSO = 360 / N, hero = $('.hero'), mesaEl = $('#mesa');
+  mesaEl.innerHTML = `<div class="mesa-disco" id="disco">${pratosVitrine.map((p, i) => `<button type="button" class="prato-mesa" data-i="${i}" style="--a:${i * PASSO}deg" tabindex="-1" aria-label="Mostrar ${esc(p.nome)}">${p.modelo ? `<img src="${FT.pratos.src(p.modelo)}" alt="" draggable="false" decoding="async">` : `<span class="emoji-grande">${p.emoji}</span>`}</button>`).join('')}</div><span class="mesa-centro" aria-hidden="true">360</span>`;
+  const disco = $('#disco'), pratosMesa = [...mesaEl.querySelectorAll('.prato-mesa')];
+  let rot = 0;
+  function aplicarMesa() {
+    disco.style.setProperty('--rot', rot + 'deg');
+    pratosMesa.forEach((b, i) => b.classList.toggle('ativo', i === atualVit));
+    hero.style.setProperty('--cor-prato', CORES_VIT[atualVit % CORES_VIT.length]);
   }
-  if (!mesaCtl) {
-    $('#mesa').classList.add('sem-3d');
-    const plano = () => { $('#mesa').innerHTML = `<span class="emoji-grande" aria-hidden="true">${pratosVitrine[atualVit].emoji}</span>`; };
-    const irAntigo = irVit;
-    mesaCtl = { ir: i => { irAntigo(i); plano(); } };
-    mesaCtl.prox = () => mesaCtl.ir(atualVit + 1); mesaCtl.ant = () => mesaCtl.ir(atualVit - 1);
-    plano();
+  function irVit(i) {
+    const alvo = ((i % N) + N) % N; let passo = alvo - atualVit;
+    if (passo > N / 2) passo -= N; if (passo < -N / 2) passo += N;
+    rot -= passo * PASSO; atualVit = alvo; aplicarMesa(); renderVitrine();
   }
+  const mesaCtl = { prox: () => irVit(atualVit + 1), ant: () => irVit(atualVit - 1) };
+  mesaEl.addEventListener('click', e => { const b = e.target.closest('.prato-mesa'); if (b) irVit(+b.dataset.i); });
+  let x0 = null;
+  mesaEl.addEventListener('pointerdown', e => { x0 = e.clientX; });
+  mesaEl.addEventListener('pointerup', e => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 40) { e.preventDefault(); dx < 0 ? mesaCtl.prox() : mesaCtl.ant(); } });
   $('#vitProx').addEventListener('click', () => mesaCtl.prox());
   $('#vitAnt').addEventListener('click', () => mesaCtl.ant());
   $('#vitrine').addEventListener('keydown', e => { if (e.key === 'ArrowRight') { e.preventDefault(); mesaCtl.prox(); } if (e.key === 'ArrowLeft') { e.preventDefault(); mesaCtl.ant(); } });
+  aplicarMesa();
   $('#vitInfo').addEventListener('click', e => { const b = e.target.closest('[data-canal]'); if (b) { canalHero = b.dataset.canal; renderVitrine(); } });
   renderVitrine();
 
@@ -283,7 +292,7 @@
       ['Compras e fornecedores', 'Registre a nota e o preço por kg, litro ou unidade vira histórico. Se o insumo subir, você é avisado e as fichas recalculam.',
         al ? `<div class="linha"><span>${esc(al.insumo.nome)}</span><span class="cor-ruim">▲ ${fmt.pct(al.pct)}</span></div><div class="linha"><span>${fmt.brl(al.de)} → ${fmt.brl(al.para)}</span><span>${al.fichas.length} fichas</span></div><div class="small muted">Recalculadas automaticamente</div>` : ''],
       ['Cardápio com fotos', 'Cada prato com foto, preço, custo, lucro e margem. Itens abaixo da meta ganham destaque.',
-        `<div class="mini-card"><div class="foto-prato">${FT.p3d ? `<img class="p3d" data-p3d="temaki" alt="">` : `<span class="emoji">${temaki.emoji}</span>`}</div><div><b class="small">${esc(temaki.nome)}</b><div class="tiny muted">Delivery · ${fmt.brl(rt.preco)} · lucro ${fmt.brl(rt.lucro)}</div><span class="selo selo-${stt.id}" style="margin-top:.25rem">${stt.icone} ${stt.rotulo} · ${fmt.pct(rt.margem)}</span></div></div>`],
+        `<div class="mini-card"><div class="foto-prato">${FT.pratos ? `<img class="pimg" src="${FT.pratos.src('temaki')}" alt="" loading="lazy">` : `<span class="emoji">${temaki.emoji}</span>`}</div><div><b class="small">${esc(temaki.nome)}</b><div class="tiny muted">Delivery · ${fmt.brl(rt.preco)} · lucro ${fmt.brl(rt.lucro)}</div><span class="selo selo-${stt.id}" style="margin-top:.25rem">${stt.icone} ${stt.rotulo} · ${fmt.pct(rt.margem)}</span></div></div>`],
       ['Salão e delivery', 'Preço, custos e resultado de cada canal, com taxa do aplicativo, embalagem e frete quando informados.',
         `<div class="linha"><span>Salão</span><span>${fmt.pct(rs.margem)}</span></div><div class="barra"><i style="width:${Math.max(rs.margem, 0) * 100}%;background:#3D5BA0"></i></div><div class="linha"><span>Delivery</span><span>${fmt.pct(rd.margem)}</span></div><div class="barra"><i style="width:${Math.max(rd.margem, 0) * 100}%;background:#B8862F"></i></div><div class="tiny muted">Margem do ${esc(uramaki.nome)}</div>`],
       ['Combos', 'Junte pratos, veja o desconto dado, quanto o cliente economiza e a margem que ainda sobra.',
