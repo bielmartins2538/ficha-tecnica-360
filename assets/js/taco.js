@@ -1,4 +1,4 @@
-/* Ficha Técnica 360 · Recorte da TACO (Tabela Brasileira de Composição de Alimentos)
+/* Margem no Prato · Recorte da TACO (Tabela Brasileira de Composição de Alimentos)
  * Fonte: NEPA/UNICAMP, TACO 4ª edição revisada e ampliada (2011).
  * Valores por 100 g de parte comestível, transcritos do conjunto de dados público
  * github.com/raulfdm/taco-api (references/csv: nutrients.csv e fatty-acids.csv).

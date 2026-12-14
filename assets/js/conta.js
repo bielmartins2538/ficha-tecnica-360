@@ -1,4 +1,4 @@
-/* Ficha Técnica 360 · Página de conta: entrar, criar conta, esqueci a senha, nova senha */
+/* Margem no Prato · Página de conta: entrar, criar conta, esqueci a senha, nova senha */
 (function () {
   const N = FT.nuvem;
   const raiz = document.getElementById('conta');
@@ -38,7 +38,7 @@
   function mostrar(nome) {
     if (!N.ativo) nome = 'desligado';
     raiz.innerHTML = (TELAS[nome] || TELAS.entrar)();
-    document.title = (raiz.querySelector('h1') || {}).textContent + ' · Ficha Técnica 360';
+    document.title = (raiz.querySelector('h1') || {}).textContent + ' · Margem no Prato';
     const f = raiz.querySelector('#f'); if (f) { f.addEventListener('submit', e => { e.preventDefault(); enviar(nome, f); }); const p = f.querySelector('input'); if (p) p.focus(); }
     const s = raiz.querySelector('#sair'); if (s) s.onclick = async () => { await N.sair(); location.hash = '#entrar'; mostrar('entrar'); };
   }

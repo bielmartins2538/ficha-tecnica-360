@@ -1,4 +1,4 @@
-/* Ficha Técnica 360 · App */
+/* Margem no Prato · App */
 .app { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 100vh; }
 
 /* Barra lateral */

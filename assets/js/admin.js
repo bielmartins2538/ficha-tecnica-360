@@ -1,4 +1,4 @@
-/* Ficha Técnica 360 · Área do administrador
+/* Margem no Prato · Área do administrador
  * Quem decide o acesso é o banco: todas as funções admin_* conferem a tabela "admins" no Supabase.
  * Esta página só mostra e organiza o que essas funções devolvem.
  */
@@ -142,7 +142,7 @@
     const col = ['negocio', 'email', 'telefone', 'plano', 'valor', 'vence_em', 'situacao', 'ultimo_pagamento', 'criado_em', 'ultimo_login', 'fichas', 'insumos', 'confirmado', 'bloqueado'];
     const cel = v => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const linhas = clientes.map(c => col.map(k => cel(k === 'situacao' ? status(c).rot : k === 'valor' && c.valor != null ? (+c.valor).toFixed(2).replace('.', ',') : c[k])).join(';'));
-    baixar(`clientes-ficha-tecnica-360-${hojeISO()}.csv`, '﻿' + [col.join(';'), ...linhas].join('\n'), 'text/csv;charset=utf-8');
+    baixar(`clientes-margem-no-prato-${hojeISO()}.csv`, '﻿' + [col.join(';'), ...linhas].join('\n'), 'text/csv;charset=utf-8');
   }
 
   /* ---------- Janela do cliente ---------- */
@@ -180,8 +180,8 @@
       </dl>
       ${c.observacoes ? `<p class="small"><b>Anotações:</b> ${esc(c.observacoes)}</p>` : ''}
       <div class="adm-acoes">
-        ${c.telefone ? `<a class="btn btn-ouro btn-sm" target="_blank" rel="noopener" href="${whats(c.telefone, `Olá! Aqui é do Ficha Técnica 360. Tudo certo com o app?`)}">Chamar no WhatsApp</a>` : ''}
-        <a class="btn btn-claro btn-sm" href="mailto:${esc(c.email)}?subject=${encodeURIComponent('Ficha Técnica 360')}">Enviar e-mail</a>
+        ${c.telefone ? `<a class="btn btn-ouro btn-sm" target="_blank" rel="noopener" href="${whats(c.telefone, `Olá! Aqui é do Margem no Prato. Tudo certo com o app?`)}">Chamar no WhatsApp</a>` : ''}
+        <a class="btn btn-claro btn-sm" href="mailto:${esc(c.email)}?subject=${encodeURIComponent('Margem no Prato')}">Enviar e-mail</a>
         <button class="btn btn-claro btn-sm" id="verFichas" ${c.salvo_em ? '' : 'disabled'}>Ver fichas do cliente</button>
       </div>
       <div id="fichasCli"></div>
@@ -196,8 +196,8 @@
   async function abaCobranca(c, el) {
     const s = status(c);
     const msgCobranca = c.vence_em ? (s.id === 'atrasado'
-      ? `Olá! Aqui é do Ficha Técnica 360. A mensalidade${c.valor != null ? ' de ' + brl(c.valor) : ''} venceu em ${dataBR(c.vence_em)}. Consegue acertar? Qualquer dúvida, é só responder.`
-      : `Olá! Aqui é do Ficha Técnica 360. Passando para lembrar que a mensalidade${c.valor != null ? ' de ' + brl(c.valor) : ''} vence em ${dataBR(c.vence_em)}.`) : '';
+      ? `Olá! Aqui é do Margem no Prato. A mensalidade${c.valor != null ? ' de ' + brl(c.valor) : ''} venceu em ${dataBR(c.vence_em)}. Consegue acertar? Qualquer dúvida, é só responder.`
+      : `Olá! Aqui é do Margem no Prato. Passando para lembrar que a mensalidade${c.valor != null ? ' de ' + brl(c.valor) : ''} vence em ${dataBR(c.vence_em)}.`) : '';
     el.innerHTML = `
       <form class="adm-form" id="fAss">
         <label class="campo"><span>Plano</span><input class="input" name="plano" list="listaPlanos" value="${esc(c.plano)}" maxlength="60"><datalist id="listaPlanos">${PLANOS.map(p => `<option value="${esc(p[0])}">`).join('')}</datalist></label>

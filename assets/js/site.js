@@ -1,4 +1,4 @@
-/* Ficha Técnica 360 · Site público: menu, demonstração interativa e recursos calculados ao vivo */
+/* Margem no Prato · Site público: menu, demonstração interativa e recursos calculados ao vivo */
 (function () {
   const { fmt, calc, store, demo } = FT;
   const $ = (s, el = document) => el.querySelector(s);
@@ -91,7 +91,7 @@
   /* Mesa giratória: pratos parados em volta da mesa; a mesa gira quando você clica e o fundo troca de cor */
   const CORES_VIT = ['#0F3B47', '#173A2B', '#4B1626', '#5C1D14', '#24461F', '#5A3410', '#5E4208', '#2E3646'];
   const N = pratosVitrine.length, PASSO = 360 / N, hero = $('.hero'), mesaEl = $('#mesa');
-  mesaEl.innerHTML = `<div class="mesa-disco" id="disco">${pratosVitrine.map((p, i) => `<button type="button" class="prato-mesa" data-i="${i}" style="--a:${i * PASSO}deg" tabindex="-1" aria-label="Mostrar ${esc(p.nome)}">${p.modelo ? `<img src="${FT.pratos.src(p.modelo)}" alt="" draggable="false" decoding="async">` : `<span class="emoji-grande">${p.emoji}</span>`}</button>`).join('')}</div><span class="mesa-centro" aria-hidden="true">360</span>`;
+  mesaEl.innerHTML = `<div class="mesa-disco" id="disco">${pratosVitrine.map((p, i) => `<button type="button" class="prato-mesa" data-i="${i}" style="--a:${i * PASSO}deg" tabindex="-1" aria-label="Mostrar ${esc(p.nome)}">${p.modelo ? `<img src="${FT.pratos.src(p.modelo)}" alt="" draggable="false" decoding="async">` : `<span class="emoji-grande">${p.emoji}</span>`}</button>`).join('')}</div><span class="mesa-centro" aria-hidden="true">R$</span>`;
   const disco = $('#disco'), pratosMesa = [...mesaEl.querySelectorAll('.prato-mesa')];
   let rot = 0;
   function aplicarMesa() {
@@ -328,6 +328,6 @@
       <div class="preco">${p.preco ? fmt.brl(p.preco) : 'Grátis'}<small>${esc(p.periodo)}</small></div>
       <ul>${p.itens.map(i => `<li>${esc(i)}</li>`).join('')}</ul>
       ${p.link ? `<a class="btn btn-claro" href="${p.link}">${esc(p.botao)}</a>`
-        : `<a class="btn ${p.destaque ? 'btn-ouro' : 'btn-primario'}" href="conta.html#criar" data-whats="Olá! Quero assinar o plano ${esc(p.nome)} do Ficha Técnica 360 (${fmt.brl(p.preco)}).">Assinar pelo WhatsApp</a>`}
+        : `<a class="btn ${p.destaque ? 'btn-ouro' : 'btn-primario'}" href="conta.html#criar" data-whats="Olá! Quero assinar o plano ${esc(p.nome)} do Margem no Prato (${fmt.brl(p.preco)}).">Assinar pelo WhatsApp</a>`}
     </article>`).join('');
 })();

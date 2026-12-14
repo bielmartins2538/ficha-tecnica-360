@@ -1,4 +1,4 @@
-/* Ficha Técnica 360 · Núcleo do app: navegação, layout, componentes, boas-vindas e configurações */
+/* Margem no Prato · Núcleo do app: navegação, layout, componentes, boas-vindas e configurações */
 (function () {
   const { fmt, store } = FT;
   const $ = (s, el = document) => el.querySelector(s);
@@ -167,7 +167,7 @@
     const item = ([id, ic, nome]) => `<li><a href="#/${id}" class="${atual === id ? 'ativo' : ''}" ${atual === id ? 'aria-current="page"' : ''}><span class="ic" aria-hidden="true">${ic}</span>${nome}${id === 'compras' && alertasN ? `<span class="cont" aria-label="${alertasN} alertas">${alertasN}</span>` : ''}</a></li>`;
     return `<div class="app">
       <aside class="lateral" aria-label="Menu principal">
-        <a class="logo" href="index.html"><span class="logo-marca"><span></span></span>Ficha Técnica <b>360</b></a>
+        <a class="logo" href="index.html"><span class="logo-marca"><span></span></span>Margem <b>no Prato</b></a>
         <nav><ul class="menu">${MENU.map(item).join('')}</ul></nav>
         <div class="lateral-rodape"><span id="nuvemStatus">${statusNuvem()}</span><br><a href="index.html">Voltar ao site</a> · <a href="privacidade.html">Privacidade</a> · <a href="termos.html">Termos</a></div>
       </aside>
@@ -206,7 +206,7 @@
     const t = def(params) || {};
     $('#raiz').innerHTML = layout(telas[tela] ? tela : 'painel', t.titulo || '', t.topo || '');
     $('#tela').innerHTML = t.html || '';
-    document.title = (t.titulo ? t.titulo.replace(/<[^>]+>/g, '').replace('←', '').trim() + ' · ' : '') + 'Ficha Técnica 360';
+    document.title = (t.titulo ? t.titulo.replace(/<[^>]+>/g, '').replace('←', '').trim() + ' · ' : '') + 'Margem no Prato';
     if (t.montar) t.montar($('#tela'), params);
     if (!t.manterScroll) window.scrollTo(0, 0);
   }
@@ -225,7 +225,7 @@
   function boasVindas() {
     let escolhido = 'sushi';
     $('#raiz').innerHTML = `<div class="boas-vindas"><div class="card">
-      <a class="logo" href="index.html"><span class="logo-marca"><span></span></span>Ficha Técnica <b>360</b></a>
+      <a class="logo" href="index.html"><span class="logo-marca"><span></span></span>Margem <b>no Prato</b></a>
       <h1 style="margin-top:1.2rem;font-size:clamp(1.5rem,3vw,2rem)">Qual é o seu tipo de cozinha?</h1>
       <p class="muted">O app abre com insumos, fichas, compras e um combo de <b>demonstração</b> parecidos com o seu cardápio. Depois você edita, apaga ou começa do zero.</p>
       <div class="seg-grid" role="group" aria-label="Tipos de cozinha">

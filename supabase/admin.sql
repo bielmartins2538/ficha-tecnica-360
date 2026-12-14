@@ -1,4 +1,4 @@
--- Ficha Técnica 360 · Área do administrador
+-- Margem no Prato · Área do administrador
 -- Rode este arquivo inteiro uma vez em: Supabase › SQL Editor › New query › Run (depois do esquema.sql).
 -- Pode rodar de novo sem perder dados.
 --

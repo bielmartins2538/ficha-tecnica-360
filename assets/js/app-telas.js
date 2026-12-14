@@ -1,4 +1,4 @@
-/* Ficha Técnica 360 · Telas: Painel, Fichas técnicas, Cardápio e Combos */
+/* Margem no Prato · Telas: Painel, Fichas técnicas, Cardápio e Combos */
 (function () {
   const { fmt, calc, store } = FT;
   const A = FT.app;

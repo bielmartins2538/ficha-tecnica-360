@@ -1,4 +1,4 @@
-/* Ficha Técnica 360 · Site público */
+/* Margem no Prato · Site público */
 body { background: #fff; }
 .wrap { width: min(1160px, 100% - 2.5rem); margin-inline: auto; }
 .wrap.estreito { width: min(820px, 100% - 2.5rem); }

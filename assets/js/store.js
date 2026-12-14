@@ -1,4 +1,4 @@
-/* Ficha Técnica 360 · Armazenamento local (localStorage) e regras de negócio do app.
+/* Margem no Prato · Armazenamento local (localStorage) e regras de negócio do app.
  * Não há servidor neste protótipo: tudo fica salvo apenas neste navegador.
  */
 (function () {

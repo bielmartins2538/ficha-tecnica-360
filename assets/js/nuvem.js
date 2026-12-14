@@ -1,4 +1,4 @@
-/* Ficha Técnica 360 · Conta e salvamento na nuvem (Supabase)
+/* Margem no Prato · Conta e salvamento na nuvem (Supabase)
  * Depende de: nuvem-config.js. A biblioteca supabase-js é baixada só quando o Supabase está configurado.
  * Sem configuração, FT.nuvem.ativo = false e nada muda: o app segue só no navegador.
  *
