@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/base.css?v=5">
-  <link rel="stylesheet" href="assets/css/site.css?v=5">
+  <link rel="stylesheet" href="assets/css/base.css?v=7">
+  <link rel="stylesheet" href="assets/css/site.css?v=7">
 </head>
 <body>
   <a class="pular" href="#conteudo">Pular para o conteúdo</a>
@@ -39,12 +39,12 @@
     <section class="hero">
       <div class="wrap hero-in">
         <div class="hero-txt">
-          <span class="eyebrow">Para restaurantes, bares e delivery</span>
+          <span class="eyebrow eyebrow-claro">Para restaurantes, bares e delivery</span>
           <h1>Quanto sobra, de verdade, <span class="sublinhado">em cada prato?</span></h1>
           <p class="lead">O Ficha Técnica 360 transforma receita, compra e taxa em números simples: custo da ficha, CMV, margem e o preço que protege o seu resultado. Chega de precificar no achômetro.</p>
           <div class="hero-ctas">
-            <a class="btn btn-primario" href="app.html">Testar com dados de exemplo</a>
-            <a class="btn btn-claro" href="#demo">Calcular um prato agora</a>
+            <a class="btn btn-ouro" href="app.html">Testar com dados de exemplo</a>
+            <a class="btn btn-contorno" href="#demo">Calcular um prato agora</a>
           </div>
           <ul class="hero-pontos">
             <li>Salão e delivery em contas separadas</li>
@@ -52,8 +52,14 @@
             <li>Funciona no celular e no computador</li>
           </ul>
         </div>
-        <div class="hero-visual" aria-label="Exemplo: para onde vai o preço de um prato">
-          <div class="comanda" id="heroComanda"></div>
+        <div class="vitrine" id="vitrine">
+          <div class="mesa" id="mesa" role="img" aria-roledescription="mesa giratória" aria-label="Mesa giratória com pratos em 3D. Arraste para os lados ou use as setas para trocar o prato."></div>
+          <div class="vitrine-ctrl">
+            <button class="seta" type="button" id="vitAnt" aria-label="Prato anterior">‹</button>
+            <span class="contador num" id="vitCont" aria-live="polite">01 / 08</span>
+            <button class="seta" type="button" id="vitProx" aria-label="Próximo prato">›</button>
+          </div>
+          <div class="vitrine-info" id="vitInfo" aria-live="polite"></div>
         </div>
       </div>
     </section>
@@ -190,10 +196,12 @@
     </form>
   </dialog>
 
-  <script src="assets/js/taco.js?v=5"></script>
-  <script src="assets/js/calc.js?v=5"></script>
-  <script src="assets/js/demo.js?v=5"></script>
-  <script src="assets/js/store.js?v=5"></script>
-  <script src="assets/js/site.js?v=5"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js" crossorigin="anonymous"></script>
+  <script src="assets/js/taco.js?v=7"></script>
+  <script src="assets/js/calc.js?v=7"></script>
+  <script src="assets/js/demo.js?v=7"></script>
+  <script src="assets/js/store.js?v=7"></script>
+  <script src="assets/js/pratos3d.js?v=7"></script>
+  <script src="assets/js/site.js?v=7"></script>
 </body>
 </html>

@@ -6,7 +6,7 @@
   const n2 = v => fmt.num(v, v % 1 === 0 ? 0 : 2);
 
   /* Cores da composição do preço (validadas para daltonismo nos pares vizinhos) */
-  const CORES = { ing: '#1D5FBF', emb: '#8DB3EC', imp: '#6B7A93', taxa: '#C08A12', frete: '#F1D27C', op: '#0B2A55', sobra: '#157A4B' };
+  const CORES = { ing: '#3D5BA0', emb: '#A9B6D6', imp: '#6B7084', taxa: '#B8862F', frete: '#E3C06D', op: '#0B1530', sobra: '#157A4B' };
 
   /* ---------- Menu e diálogo ---------- */
   const menuBtn = $('#menuBtn'), nav = $('#nav');
@@ -18,6 +18,23 @@
   nav.addEventListener('click', e => { if (e.target.closest('a')) { nav.classList.remove('aberto'); menuBtn.setAttribute('aria-expanded', false); menuBtn.textContent = '☰'; } });
   const dlg = $('#dlgConta');
   document.querySelectorAll('[data-abrir-conta]').forEach(b => b.addEventListener('click', () => { nav.classList.remove('aberto'); dlg.showModal(); }));
+
+  /* ---------- Vitrine: pratos de vários tipos de cozinha, calculados com os dados de exemplo ---------- */
+  const VITRINE = [
+    ['sushi', 0, 'Arroz por fora com gergelim, salmão e cream cheese por dentro.'],
+    ['sushi', 1, 'Cone de alga nori com arroz, salmão em cubos, cream cheese e cebolinha.'],
+    ['sushi', 4, 'Bolinho de arroz moldado à mão com uma fatia de atum por cima.'],
+    ['pizza', 1, 'Calabresa fatiada, cebola e azeitona sobre muçarela e molho de tomate.'],
+    ['pizza', 3, 'Molho de tomate, muçarela, rodelas de tomate e manjericão.'],
+    ['lanches', 1, 'Pão com gergelim, carne, queijo, alface e tomate.'],
+    ['lanches', 3, 'Porção de batata frita na caixinha, com ketchup.'],
+    ['marmitas', 1, 'Arroz, feijão e bife acebolado na embalagem de alumínio.']
+  ];
+  const pratosVitrine = VITRINE.map(([kit, i, desc]) => {
+    store.emMemoria(kit);
+    const f = store.get().fichas[i];
+    return { nome: f.nome, desc, modelo: FT.p3d ? FT.p3d.modeloDe(f) : null, emoji: f.emoji, kit, salao: store.fichaCalc(f, 'salao'), delivery: store.fichaCalc(f, 'delivery') };
+  });
 
   /* ---------- Dados de demonstração em memória (não altera nada salvo no app) ---------- */
   const S = store.emMemoria('sushi');
@@ -43,34 +60,47 @@
       (sobra > 0 ? `<span style="width:${sobra / total * 100}%;background:${CORES.sobra}" title="Sobra: ${fmt.brl(sobra)}"></span>` : '') + '</div>';
   }
 
-  /* ---------- Hero: para onde vai o preço ---------- */
-  let canalHero = 'delivery';
-  function renderHero() {
-    const r = store.fichaCalc(uramaki, canalHero);
-    const st = store.status(r);
-    $('#heroComanda').innerHTML = `
-      <span class="selo-360">EXEMPLO · 360°</span>
-      <div class="comanda-cab">
-        <div class="foto-prato"><span class="prato-base"></span><span class="emoji" aria-hidden="true">${uramaki.emoji}</span></div>
-        <div><h3>${esc(uramaki.nome)}</h3><span class="muted small">Preço no ${canalHero === 'delivery' ? 'delivery' : 'salão'}: <b class="num">${fmt.brl(r.preco)}</b></span></div>
+  /* ---------- Hero: mesa giratória ---------- */
+  let canalHero = 'salao', atualVit = 0;
+  const nomeKit = id => (demo.SEGMENTOS.find(x => x.id === id) || {}).nome || '';
+  function renderVitrine() {
+    const p = pratosVitrine[atualVit], r = p[canalHero], st = store.status(r);
+    $('#vitCont').textContent = String(atualVit + 1).padStart(2, '0') + ' / ' + String(pratosVitrine.length).padStart(2, '0');
+    $('#vitInfo').innerHTML = `
+      <div class="vit-topo">
+        <div><span class="vit-kit">${esc(nomeKit(p.kit))}</span><h3>${esc(p.nome)}</h3><p>${esc(p.desc)}</p></div>
+        <div class="segmentado escuro" role="group" aria-label="Canal de venda">
+          <button type="button" data-canal="salao" aria-pressed="${canalHero === 'salao'}">Salão</button>
+          <button type="button" data-canal="delivery" aria-pressed="${canalHero === 'delivery'}">Delivery</button>
+        </div>
       </div>
-      <div class="segmentado" role="group" aria-label="Canal" style="margin-bottom:.8rem">
-        <button type="button" data-canal="salao" aria-pressed="${canalHero === 'salao'}">Salão</button>
-        <button type="button" data-canal="delivery" aria-pressed="${canalHero === 'delivery'}">Delivery</button>
-      </div>
-      <ul class="comanda-linhas num">
-        ${composicao(r).map(p => `<li><span><i style="background:${CORES[p.k]}"></i>${esc(p.rot)}</span><span>− ${fmt.brl(p.v)}</span></li>`).join('')}
-        <li class="total"><span><i style="background:${CORES.sobra}"></i>Sobra para você</span><span class="${r.lucro < 0 ? 'cor-ruim' : 'cor-ok'}">${fmt.brl(r.lucro)}</span></li>
-      </ul>
+      <dl class="vit-num num">
+        <div><dt>Custo da ficha</dt><dd>${fmt.brl(r.cmv)}</dd></div>
+        <div><dt>Preço</dt><dd>${fmt.brl(r.preco)}</dd></div>
+        <div><dt>CMV</dt><dd>${fmt.pct(r.cmvPct)}</dd></div>
+        <div class="sobra"><dt>Sobra</dt><dd class="${r.lucro < 0 ? 'neg' : ''}">${fmt.brl(r.lucro)}</dd></div>
+      </dl>
       ${barra(r)}
-      <div class="comanda-rodape">
-        <span class="small">Margem <b class="num">${fmt.pct(r.margem)}</b> · CMV <b class="num">${fmt.pct(r.cmvPct)}</b></span>
-        <span class="selo selo-${st.id}"><span aria-hidden="true">${st.icone}</span>${st.rotulo}</span>
-      </div>
-      <p class="tiny muted" style="margin:.7rem 0 0">Valores de demonstração. Meta de margem: ${cfg.metaMargem}%.</p>`;
+      <div class="vit-rodape"><span class="selo selo-${st.id}"><span aria-hidden="true">${st.icone}</span>${st.rotulo}</span><span class="tiny">Margem ${fmt.pct(r.margem)} · Exemplo de demonstração</span></div>`;
   }
-  $('#heroComanda').addEventListener('click', e => { const b = e.target.closest('[data-canal]'); if (b) { canalHero = b.dataset.canal; renderHero(); } });
-  renderHero();
+  let mesaCtl = null;
+  const irVit = i => { atualVit = (i + pratosVitrine.length) % pratosVitrine.length; renderVitrine(); };
+  if (FT.p3d) {
+    try { mesaCtl = FT.p3d.mesa($('#mesa'), pratosVitrine.map(p => p.modelo), irVit); } catch (e) { mesaCtl = null; }
+  }
+  if (!mesaCtl) {
+    $('#mesa').classList.add('sem-3d');
+    const plano = () => { $('#mesa').innerHTML = `<span class="emoji-grande" aria-hidden="true">${pratosVitrine[atualVit].emoji}</span>`; };
+    const irAntigo = irVit;
+    mesaCtl = { ir: i => { irAntigo(i); plano(); } };
+    mesaCtl.prox = () => mesaCtl.ir(atualVit + 1); mesaCtl.ant = () => mesaCtl.ir(atualVit - 1);
+    plano();
+  }
+  $('#vitProx').addEventListener('click', () => mesaCtl.prox());
+  $('#vitAnt').addEventListener('click', () => mesaCtl.ant());
+  $('#vitrine').addEventListener('keydown', e => { if (e.key === 'ArrowRight') { e.preventDefault(); mesaCtl.prox(); } if (e.key === 'ArrowLeft') { e.preventDefault(); mesaCtl.ant(); } });
+  $('#vitInfo').addEventListener('click', e => { const b = e.target.closest('[data-canal]'); if (b) { canalHero = b.dataset.canal; renderVitrine(); } });
+  renderVitrine();
 
   /* ---------- Custos ocultos ---------- */
   (function () {
@@ -253,9 +283,9 @@
       ['Compras e fornecedores', 'Registre a nota e o preço por kg, litro ou unidade vira histórico. Se o insumo subir, você é avisado e as fichas recalculam.',
         al ? `<div class="linha"><span>${esc(al.insumo.nome)}</span><span class="cor-ruim">▲ ${fmt.pct(al.pct)}</span></div><div class="linha"><span>${fmt.brl(al.de)} → ${fmt.brl(al.para)}</span><span>${al.fichas.length} fichas</span></div><div class="small muted">Recalculadas automaticamente</div>` : ''],
       ['Cardápio com fotos', 'Cada prato com foto, preço, custo, lucro e margem. Itens abaixo da meta ganham destaque.',
-        `<div class="mini-card"><div class="foto-prato"><span class="emoji">${temaki.emoji}</span></div><div><b class="small">${esc(temaki.nome)}</b><div class="tiny muted">Delivery · ${fmt.brl(rt.preco)} · lucro ${fmt.brl(rt.lucro)}</div><span class="selo selo-${stt.id}" style="margin-top:.25rem">${stt.icone} ${stt.rotulo} · ${fmt.pct(rt.margem)}</span></div></div>`],
+        `<div class="mini-card"><div class="foto-prato">${FT.p3d && FT.p3d.thumb("temaki") ? `<img class="p3d" src="${FT.p3d.thumb("temaki")}" alt="">` : `<span class="emoji">${temaki.emoji}</span>`}</div><div><b class="small">${esc(temaki.nome)}</b><div class="tiny muted">Delivery · ${fmt.brl(rt.preco)} · lucro ${fmt.brl(rt.lucro)}</div><span class="selo selo-${stt.id}" style="margin-top:.25rem">${stt.icone} ${stt.rotulo} · ${fmt.pct(rt.margem)}</span></div></div>`],
       ['Salão e delivery', 'Preço, custos e resultado de cada canal, com taxa do aplicativo, embalagem e frete quando informados.',
-        `<div class="linha"><span>Salão</span><span>${fmt.pct(rs.margem)}</span></div><div class="barra"><i style="width:${Math.max(rs.margem, 0) * 100}%;background:#1D5FBF"></i></div><div class="linha"><span>Delivery</span><span>${fmt.pct(rd.margem)}</span></div><div class="barra"><i style="width:${Math.max(rd.margem, 0) * 100}%;background:#C08A12"></i></div><div class="tiny muted">Margem do ${esc(uramaki.nome)}</div>`],
+        `<div class="linha"><span>Salão</span><span>${fmt.pct(rs.margem)}</span></div><div class="barra"><i style="width:${Math.max(rs.margem, 0) * 100}%;background:#3D5BA0"></i></div><div class="linha"><span>Delivery</span><span>${fmt.pct(rd.margem)}</span></div><div class="barra"><i style="width:${Math.max(rd.margem, 0) * 100}%;background:#B8862F"></i></div><div class="tiny muted">Margem do ${esc(uramaki.nome)}</div>`],
       ['Combos', 'Junte pratos, veja o desconto dado, quanto o cliente economiza e a margem que ainda sobra.',
         `<div class="linha"><span>Itens avulsos</span><span>${fmt.brl(rc.avulso)}</span></div><div class="linha"><span>Preço do combo</span><span>${fmt.brl(rc.preco)}</span></div><div class="linha"><span>Cliente economiza</span><span>${fmt.brl(rc.desconto)} (${fmt.pct(rc.descontoPct)})</span></div><div class="linha"><span>Margem que sobra</span><span>${fmt.pct(rc.margem)}</span></div>`],
       ['Tabela nutricional', 'Gerada da ficha no modelo da Anvisa, com dados da TACO e aviso dos ingredientes sem correspondência.',

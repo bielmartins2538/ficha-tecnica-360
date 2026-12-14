@@ -82,9 +82,9 @@
     const ticks = [v0, (v0 + v1) / 2, v1];
     const pts = h.map((c, i) => [x(ts[i]), y(vs[i]), c]);
     el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Evolução do preço por compra">
-      ${ticks.map(v => `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="#E6EDF7"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${fmt.brl(v)}</text>`).join('')}
-      <polyline fill="none" stroke="#1D5FBF" stroke-width="2" stroke-linejoin="round" points="${pts.map(p => p[0] + ',' + p[1]).join(' ')}"/>
-      ${pts.map(p => `<g data-tip="${fmt.data(p[2].data)}: ${fmt.brl(p[2].precoUnit)}"><circle cx="${p[0]}" cy="${p[1]}" r="12" fill="transparent"/><circle cx="${p[0]}" cy="${p[1]}" r="5" fill="#1D5FBF" stroke="#fff" stroke-width="2"/></g>`).join('')}
+      ${ticks.map(v => `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="#E4E4E4"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${fmt.brl(v)}</text>`).join('')}
+      <polyline fill="none" stroke="#3D5BA0" stroke-width="2" stroke-linejoin="round" points="${pts.map(p => p[0] + ',' + p[1]).join(' ')}"/>
+      ${pts.map(p => `<g data-tip="${fmt.data(p[2].data)}: ${fmt.brl(p[2].precoUnit)}"><circle cx="${p[0]}" cy="${p[1]}" r="12" fill="transparent"/><circle cx="${p[0]}" cy="${p[1]}" r="5" fill="#3D5BA0" stroke="#fff" stroke-width="2"/></g>`).join('')}
       <text x="${pts[pts.length - 1][0]}" y="${pts[pts.length - 1][1] - 10}" text-anchor="end" class="val">${fmt.brl(vs[vs.length - 1])}</text>
       <text x="${m.l}" y="${H - 8}">${fmt.data(h[0].data)}</text><text x="${W - m.r}" y="${H - 8}" text-anchor="end">${fmt.data(h[h.length - 1].data)}</text>
     </svg>`;
@@ -403,9 +403,9 @@
       </div>
       <div class="grade g2">
         <section class="card"><div class="card-titulo"><h2>Margem por ficha e canal</h2></div>
-          ${A.barras({ linhas: linhas.map(x => ({ rotulo: x.f.nome, valores: [{ v: x.s.valido ? x.s.margem : NaN, serie: 'salao' }, { v: x.d.valido ? x.d.margem : NaN, serie: 'delivery' }] })).sort((a, b) => (a.valores[0].v || 0) - (b.valores[0].v || 0)), series: [{ id: 'salao', nome: 'Salão', cor: '#1D5FBF' }, { id: 'delivery', nome: 'Delivery', cor: '#C08A12' }], meta: c.metaMargem / 100, metaRotulo: `Meta (${n2(c.metaMargem)}%)` })}</section>
+          ${A.barras({ linhas: linhas.map(x => ({ rotulo: x.f.nome, valores: [{ v: x.s.valido ? x.s.margem : NaN, serie: 'salao' }, { v: x.d.valido ? x.d.margem : NaN, serie: 'delivery' }] })).sort((a, b) => (a.valores[0].v || 0) - (b.valores[0].v || 0)), series: [{ id: 'salao', nome: 'Salão', cor: '#3D5BA0' }, { id: 'delivery', nome: 'Delivery', cor: '#B8862F' }], meta: c.metaMargem / 100, metaRotulo: `Meta (${n2(c.metaMargem)}%)` })}</section>
         <section class="card"><div class="card-titulo"><h2>CMV médio por categoria (salão)</h2></div>
-          ${A.barras({ linhas: catLinhas, series: [{ id: 's', nome: 'CMV', cor: '#1D5FBF' }], meta: c.metaCMV / 100, metaRotulo: `CMV máximo (${n2(c.metaCMV)}%)` })}</section>
+          ${A.barras({ linhas: catLinhas, series: [{ id: 's', nome: 'CMV', cor: '#3D5BA0' }], meta: c.metaCMV / 100, metaRotulo: `CMV máximo (${n2(c.metaCMV)}%)` })}</section>
       </div>
       <section class="card" style="padding:.8rem"><div class="card-titulo" style="padding:.3rem .4rem 0"><h2>Diagnóstico por ficha</h2></div>
         <div class="tabela-wrap"><table class="tabela num"><thead><tr><th>Ficha</th><th class="dir">Custo</th><th class="dir">Preço salão</th><th class="dir">CMV</th><th class="dir">Lucro</th><th class="dir">Margem</th><th class="dir">Preço delivery</th><th class="dir">Lucro</th><th class="dir">Margem</th><th class="dir">Sugerido (meta)</th></tr></thead><tbody>
