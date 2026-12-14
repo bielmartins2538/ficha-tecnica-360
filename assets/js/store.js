@@ -24,8 +24,17 @@
   }
   function save() {
     if (soMemoria) return true;
-    try { localStorage.setItem(KEY, JSON.stringify(S)); return true; }
+    try { localStorage.setItem(KEY, JSON.stringify(S)); }
     catch (e) { alert('Não foi possível salvar: o armazenamento do navegador está cheio. Tente usar fotos menores.'); return false; }
+    if (FT.nuvem && FT.nuvem.usuario) FT.nuvem.agendar(S);
+    return true;
+  }
+  /* Troca os dados do aparelho pelos que vieram da conta na nuvem (sem reenviar) */
+  function substituir(dados) {
+    S = dados;
+    if (S && S.cfg) Object.keys(FT.demo.CFG_PADRAO).forEach(k => { if (S.cfg[k] === undefined) S.cfg[k] = FT.demo.CFG_PADRAO[k]; });
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* sem espaço: segue só na memória */ }
+    return S;
   }
   /* segExtra: segmento cadastrado pelo usuário { id, nome, emoji, kit } */
   function iniciar(segId, segExtra) {
@@ -244,6 +253,6 @@
   function segmentos() { return FT.demo.SEGMENTOS.concat(S ? (S.segmentosExtra || []) : []); }
   function segmentoAtual() { return segmentos().find(s => s.id === S.cfg.segmento) || segmentos()[0]; }
 
-  FT.store = { cotacoes, registrarCotacao, precosPorFornecedor, planoCompras, porcoesPrevistas, listaCompras, DIAS_PERIODO, KEY, uid, load, emMemoria, save, get, iniciar, recarregarExemplos, limparTudo, semDemo, insumo, ficha, fornecedor, upsert, remove,
+  FT.store = { substituir, cotacoes, registrarCotacao, precosPorFornecedor, planoCompras, porcoesPrevistas, listaCompras, DIAS_PERIODO, KEY, uid, load, emMemoria, save, get, iniciar, recarregarExemplos, limparTudo, semDemo, insumo, ficha, fornecedor, upsert, remove,
     precoCanal, fichaCalc, status, comboCalc, historico, variacao, fichasQueUsam, alertas, registrarCompra, medias, equilibrio, segmentos, segmentoAtual };
 })();

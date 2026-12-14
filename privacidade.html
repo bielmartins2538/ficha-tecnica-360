@@ -5,18 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Política de privacidade · Ficha Técnica 360</title>
   <meta name="description" content="Como o Ficha Técnica 360 trata os seus dados, conforme a LGPD.">
-  <link rel="stylesheet" href="assets/css/base.css?v=13">
-  <link rel="stylesheet" href="assets/css/pagina.css?v=13">
+  <link rel="stylesheet" href="assets/css/base.css?v=14">
+  <link rel="stylesheet" href="assets/css/pagina.css?v=14">
 </head>
 <body>
   <main>
     <p><a class="btn btn-claro" href="index.html">‹ Voltar ao site</a></p>
     <h1>Política de privacidade</h1>
-    <p class="atualizado">Última atualização: 14 de dezembro de 2026</p>
+    <p class="atualizado">Última atualização: 14 de dezembro de 2026 (contas e salvamento na nuvem)</p>
     <article class="texto-legal">
       <h2>1. Resumo em poucas linhas</h2>
       <ul>
-        <li>Nesta versão, <b>o que você digita no app fica só no seu aparelho</b>, no armazenamento do navegador. Nós não recebemos nem guardamos as suas fichas, preços, fornecedores ou fotos.</li>
+        <li><b>Sem conta</b>, o que você digita no app fica só no seu aparelho, no armazenamento do navegador. Nós não recebemos nada.</li>
+        <li><b>Com conta</b> (opcional e grátis nesta fase), os mesmos dados também são guardados com segurança no Supabase, para você abrir em qualquer aparelho. Cada conta só enxerga os próprios dados.</li>
+        <li>Não vendemos nem compartilhamos seus dados para publicidade.</li>
         <li>O site não usa cookies de rastreamento, não tem anúncios e não usa ferramentas de análise de visitas.</li>
         <li>Se você falar com a gente pelo WhatsApp ou por e-mail, usamos o que você enviar só para responder.</li>
       </ul>
@@ -25,21 +27,39 @@
       <p>O responsável pelo tratamento dos dados (controlador, nos termos da Lei nº 13.709/2018, a LGPD) é <span class="pendente" data-contato="responsavel">[nome do responsável]</span><span data-se-contato="documento" hidden>, documento <span data-contato="documento"></span></span>.
         Contato para assuntos de privacidade: <a class="pendente" data-contato="email">[e-mail de contato]</a>.</p>
 
-      <h2>3. Dados guardados no seu aparelho</h2>
-      <p>Para funcionar, o app guarda no navegador do seu aparelho as informações que você mesmo cadastra:</p>
+      <h2>3. Dados do seu negócio</h2>
+      <p>Para funcionar, o app guarda as informações que você mesmo cadastra:</p>
       <ul>
         <li>fichas técnicas, insumos, preços, compras, cotações, combos e despesas;</li>
         <li>nomes, contatos e telefones de fornecedores que você cadastrar;</li>
         <li>fotos de pratos que você enviar;</li>
         <li>configurações do negócio, como impostos, taxas e metas.</li>
       </ul>
-      <p>Esses dados <b>não são enviados para nenhum servidor nosso</b>. Eles somem se você limpar os dados do navegador, usar uma janela anônima ou trocar de aparelho. Você pode apagá-los a qualquer momento em <b>Configurações › Apagar todos os dados</b>, dentro do app.</p>
+      <p><b>Sem conta:</b> esses dados ficam só no navegador do seu aparelho e não são enviados para nenhum servidor. Eles somem se você limpar os dados do navegador, usar uma janela anônima ou trocar de aparelho. Você pode apagá-los em <b>Configurações › Apagar todos os dados</b>, dentro do app.</p>
+      <p><b>Com conta:</b> os dados continuam no seu aparelho e também são enviados, pela internet e de forma criptografada (https), para o banco de dados da sua conta no Supabase. Usamos esses dados só para guardar e mostrar as suas informações a você, para executar o serviço que você pediu ao criar a conta (art. 7º, V, da LGPD).</p>
+
+      <h2>3.1. Dados da conta</h2>
+      <ul>
+        <li><b>E-mail e senha.</b> O e-mail serve para entrar, confirmar a conta e recuperar a senha. A senha é guardada pelo Supabase de forma embaralhada (hash): nem nós conseguimos ler.</li>
+        <li><b>Registros técnicos de acesso</b>, como data, hora e endereço IP, guardados pelo Supabase para segurança da conta. Registros de acesso a aplicações são mantidos por 6 meses, como pede o Marco Civil da Internet (Lei nº 12.965/2014).</li>
+        <li>Para manter você conectado, o navegador guarda um código de acesso da sua sessão. Ele não é usado para rastrear você.</li>
+      </ul>
+
+      <h2>3.2. Segurança e exclusão</h2>
+      <ul>
+        <li>O banco de dados tem regras de acesso por linha: cada conta só consegue ler e alterar os próprios dados.</li>
+        <li>O acesso ao painel do banco é restrito ao responsável do item 2. Não olhamos as suas fichas, exceto se você pedir ajuda e autorizar.</li>
+        <li>Você pode <b>apagar a conta e todos os dados</b> a qualquer momento em <b>Configurações › Apagar minha conta e todos os dados</b>. A exclusão é imediata no banco principal. Cópias de segurança automáticas do Supabase podem levar alguns dias para serem substituídas.</li>
+        <li>Ao <b>sair da conta</b>, os dados saem do aparelho e continuam guardados na conta.</li>
+      </ul>
       <p>Quando o app monta uma mensagem de pedido ou de cotação para um fornecedor, ele só prepara o texto. Quem decide enviar, e por qual aplicativo, é você.</p>
 
       <h2>4. Serviços de terceiros usados pelo site</h2>
       <ul>
         <li><b>GitHub Pages</b> (GitHub, Inc.), onde o site fica hospedado. Como qualquer servidor, ele pode registrar o endereço IP e dados técnicos de acesso, para segurança e funcionamento.</li>
         <li><b>Google Fonts</b> (Google LLC), que entrega a fonte usada no site. Ao carregar a página, o navegador se conecta ao Google, que recebe o endereço IP.</li>
+        <li><b>Supabase</b> (Supabase, Inc.), que guarda as contas e os dados de quem cria conta, em servidor localizado no Brasil (São Paulo). O Supabase atua como operador, seguindo as nossas instruções.</li>
+        <li><b>jsDelivr</b>, que entrega a biblioteca usada para conectar com o Supabase. Ele recebe o endereço IP ao carregar o arquivo.</li>
         <li><b>WhatsApp</b> (Meta Platforms), apenas se você clicar para conversar com a gente ou para enviar um pedido a um fornecedor. A conversa segue as regras de privacidade do próprio WhatsApp.</li>
       </ul>
       <p>Esses serviços têm políticas de privacidade próprias e podem tratar dados fora do Brasil.</p>
@@ -54,10 +74,10 @@
       <p>O Ficha Técnica 360 é uma ferramenta para negócios de alimentação e não é feito para menores de 18 anos.</p>
 
       <h2>8. Mudanças nesta política</h2>
-      <p>Quando o app passar a ter contas, salvamento na internet ou pagamento, esta política será atualizada <b>antes</b> dessas funções entrarem no ar, explicando quais dados passarão a ser guardados e por quê. A data no topo mostra a última atualização.</p>
+      <p>Quando o app passar a ter planos pagos, esta política será atualizada <b>antes</b> da cobrança entrar no ar, explicando quais dados passarão a ser tratados e por quê. A data no topo mostra a última atualização, e mudanças importantes serão avisadas no site e no app.</p>
     </article>
     <nav class="rodape-pagina" aria-label="Outras páginas"><a href="termos.html">Termos de uso</a><a href="creditos.html">Créditos das fotos</a><a href="index.html#contato" data-se-contato="algum">Contato</a></nav>
   </main>
-  <script src="assets/js/contato.js?v=13"></script>
+  <script src="assets/js/contato.js?v=14"></script>
 </body>
 </html>

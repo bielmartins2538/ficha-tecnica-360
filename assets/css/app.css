@@ -261,3 +261,6 @@
   .tabela-empilhada td:first-child { grid-column: 1 / -1; }
   .tabela-empilhada td:first-child::before { display: none; }
 }
+
+/* carregando dados da conta */
+.carregando { min-height: 60vh; display: grid; place-items: center; color: var(--tinta-3); font-weight: 600; }

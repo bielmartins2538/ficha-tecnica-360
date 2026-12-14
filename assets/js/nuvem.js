@@ -1,0 +1,183 @@
+/* Ficha Técnica 360 · Conta e salvamento na nuvem (Supabase)
+ * Depende de: nuvem-config.js. A biblioteca supabase-js é baixada só quando o Supabase está configurado.
+ * Sem configuração, FT.nuvem.ativo = false e nada muda: o app segue só no navegador.
+ *
+ * Como os dados andam:
+ *  - O app continua salvando no navegador a cada mudança (funciona sem internet).
+ *  - Com a pessoa logada, cada mudança também sobe para a tabela "negocios" (uma linha por conta),
+ *    1,5 s depois da última alteração.
+ *  - Ao abrir o app, ele compara o que está no aparelho com o que está na conta e usa o mais novo.
+ *    Se os dois mudaram, pergunta qual manter.
+ */
+(function () {
+  window.FT = window.FT || {};
+  const CFG = FT.NUVEM_CONFIG || {};
+  const ativo = !!(CFG.url && CFG.chave);
+  const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
+  let sb = null;
+  const pronto = !ativo ? Promise.resolve(false) : new Promise(res => {
+    const criar = () => { try { sb = window.supabase.createClient(CFG.url, CFG.chave, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'ft360:auth' } }); res(true); } catch (e) { res(false); } };
+    if (window.supabase && window.supabase.createClient) return criar();
+    const tag = document.createElement('script'); tag.src = LIB; tag.async = true; tag.onload = criar; tag.onerror = () => res(false);
+    document.head.appendChild(tag);
+  });
+  const MARCA = 'ft360:nuvem'; // { uid, em, pendente } do último envio feito neste aparelho
+
+  let usuario = null, estado = ativo ? 'local' : 'desligado', timer = null, ultimoErro = '';
+  const ouvintes = new Set();
+  const mudar = e => { estado = e; ouvintes.forEach(f => { try { f(estado); } catch (x) { /* ignora */ } }); };
+
+  const base = () => location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
+  const lerMarca = () => { try { return JSON.parse(localStorage.getItem(MARCA)); } catch (e) { return null; } };
+  const mesmoInstante = (a, b) => !!a && !!b && new Date(a).getTime() === new Date(b).getTime();
+  const gravarMarca = m => { if (m) localStorage.setItem(MARCA, JSON.stringify(m)); else localStorage.removeItem(MARCA); };
+
+  const ERROS = [
+    [/invalid login credentials/i, 'E-mail ou senha incorretos.'],
+    [/email not confirmed/i, 'Confirme o seu e-mail pelo link que enviamos antes de entrar.'],
+    [/user already registered|already been registered/i, 'Já existe uma conta com este e-mail. Use Entrar ou Esqueci a senha.'],
+    [/password should be at least|weak password/i, 'Use uma senha com pelo menos 8 caracteres, misturando letras e números.'],
+    [/rate limit|too many requests|security purposes/i, 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.'],
+    [/unable to validate email|invalid email/i, 'Confira o e-mail digitado.'],
+    [/failed to fetch|network/i, 'Sem conexão com a internet. Tente de novo quando estiver on-line.'],
+    [/same password|different from the old/i, 'A nova senha precisa ser diferente da anterior.']
+  ];
+  function traduzir(err) {
+    const msg = (err && (err.message || err.error_description)) || String(err || '');
+    const t = ERROS.find(([re]) => re.test(msg));
+    return new Error(t ? t[1] : 'Não foi possível concluir agora. Tente de novo em instantes.');
+  }
+  const exigir = async () => { await pronto; if (!sb) throw new Error(navigator.onLine === false ? 'Sem conexão com a internet. Tente de novo quando estiver on-line.' : 'As contas ainda não estão ligadas neste site.'); };
+
+  /* ---------- Conta ---------- */
+  async function sessao() {
+    await pronto;
+    if (!sb) return null;
+    const { data } = await sb.auth.getSession();
+    usuario = data && data.session ? data.session.user : null;
+    if (usuario && estado === 'local') mudar('salvo');
+    return usuario;
+  }
+  async function entrar(email, senha) {
+    await exigir();
+    const { data, error } = await sb.auth.signInWithPassword({ email: email.trim(), password: senha });
+    if (error) throw traduzir(error);
+    usuario = data.user; mudar('salvo'); return usuario;
+  }
+  async function criarConta(email, senha) {
+    await exigir();
+    const { data, error } = await sb.auth.signUp({ email: email.trim(), password: senha, options: { emailRedirectTo: base() + 'conta.html#confirmada' } });
+    if (error) throw traduzir(error);
+    if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) throw new Error('Já existe uma conta com este e-mail. Use Entrar ou Esqueci a senha.');
+    if (data.session) { usuario = data.user; mudar('salvo'); }
+    return { precisaConfirmar: !data.session };
+  }
+  async function recuperar(email) {
+    await exigir();
+    const { error } = await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo: base() + 'conta.html#nova-senha' });
+    if (error) throw traduzir(error);
+  }
+  async function novaSenha(senha) {
+    await exigir();
+    const { error } = await sb.auth.updateUser({ password: senha });
+    if (error) throw traduzir(error);
+  }
+  /* Sair: encerra a sessão e tira os dados deste aparelho (eles continuam na conta) */
+  async function sair() {
+    await pronto;
+    if (!sb) return;
+    clearTimeout(timer);
+    try { await sb.auth.signOut(); } catch (e) { /* mesmo sem internet, limpa o aparelho */ }
+    usuario = null; gravarMarca(null);
+    if (FT.store) FT.store.limparTudo(); else localStorage.removeItem('ft360:v1');
+    mudar('local');
+  }
+  /* Exclusão definitiva (LGPD): apaga a linha do negócio e o login */
+  async function apagarConta() {
+    await exigir();
+    const { error } = await sb.rpc('apagar_minha_conta');
+    if (error) throw traduzir(error);
+    await sair();
+  }
+  const aoMudarSessao = fn => pronto.then(() => sb && sb.auth.onAuthStateChange((evento, s) => { usuario = s ? s.user : null; fn(evento, s); }));
+
+  /* ---------- Dados ---------- */
+  async function baixar() {
+    const { data, error } = await sb.from('negocios').select('dados, atualizado_em').eq('user_id', usuario.id).maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+  async function enviar(dados) {
+    const em = new Date().toISOString();
+    const { error } = await sb.from('negocios').upsert({ user_id: usuario.id, dados, atualizado_em: em });
+    if (error) throw error;
+    gravarMarca({ uid: usuario.id, em, pendente: false });
+    return em;
+  }
+  /* Chamado pelo store a cada salvamento local */
+  function agendar(dados) {
+    if (!usuario || !dados) return;
+    const m = lerMarca();
+    gravarMarca({ uid: usuario.id, em: m && m.uid === usuario.id ? m.em : null, pendente: true });
+    mudar('salvando');
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      try { await enviar(FT.store.get()); mudar('salvo'); }
+      catch (e) { ultimoErro = e.message || ''; mudar(navigator.onLine === false ? 'offline' : 'erro'); }
+    }, 1500);
+  }
+  window.addEventListener('online', () => { const m = lerMarca(); if (usuario && m && m.pendente && FT.store && FT.store.get()) agendar(FT.store.get()); });
+  window.addEventListener('beforeunload', e => { if (estado === 'salvando') { e.preventDefault(); e.returnValue = ''; } });
+
+  /* Ao abrir o app. escolher(opcoes) é uma função async do app que pergunta à pessoa e devolve 'nuvem' ou 'aparelho'.
+   * Devolve o que aconteceu: 'sem-conta' | 'baixou' | 'enviou' | 'igual' | 'offline' */
+  async function sincronizar(escolher) {
+    await pronto;
+    if (!sb) return 'sem-conta';
+    if (!(await sessao())) return 'sem-conta';
+    const local = FT.store.get();
+    const m = lerMarca();
+    let remoto;
+    try { remoto = await baixar(); }
+    catch (e) { mudar('offline'); return 'offline'; }
+
+    const localTemDados = !!(local && ((local.fichas || []).length || (local.insumos || []).length));
+    const localDaConta = m && m.uid === usuario.id;
+    const localPendente = localDaConta && m.pendente;
+    const itens = local ? [].concat(local.fichas || [], local.insumos || [], local.compras || []) : [];
+    const soExemplos = itens.every(i => i && i.demo);
+
+    if (!remoto) {                                   // conta nova: sobe o que tem no aparelho
+      if (local) { await enviar(local); mudar('salvo'); return 'enviou'; }
+      mudar('salvo'); return 'igual';
+    }
+    const usarNuvem = () => { FT.store.substituir(remoto.dados); gravarMarca({ uid: usuario.id, em: remoto.atualizado_em, pendente: false }); mudar('salvo'); return 'baixou'; };
+    const usarAparelho = async () => { await enviar(local); mudar('salvo'); return 'enviou'; };
+
+    if (!local || !localTemDados || (soExemplos && !localDaConta)) return usarNuvem();
+    if (localDaConta && !localPendente) return mesmoInstante(m.em, remoto.atualizado_em) ? (mudar('salvo'), 'igual') : usarNuvem();
+    if (localDaConta && localPendente && mesmoInstante(m.em, remoto.atualizado_em)) return usarAparelho();
+    // os dois lados têm mudanças (ou o aparelho tem dados feitos antes de entrar na conta)
+    const r = await escolher({ remotoEm: remoto.atualizado_em, localDeOutraConta: !localDaConta });
+    return r === 'aparelho' ? usarAparelho() : usarNuvem();
+  }
+
+  const ROTULOS = {
+    desligado: 'Dados salvos só neste navegador.',
+    local: 'Dados só neste navegador.',
+    salvando: 'Salvando na nuvem…',
+    salvo: 'Salvo na nuvem.',
+    offline: 'Sem internet: salvo neste aparelho e envio quando voltar.',
+    erro: 'Não foi possível salvar na nuvem agora. Seus dados estão neste aparelho.'
+  };
+
+  FT.nuvem = {
+    ativo, pronto, sessao, entrar, criarConta, recuperar, novaSenha, sair, apagarConta, aoMudarSessao,
+    agendar, sincronizar,
+    get usuario() { return usuario; },
+    get estado() { return estado; },
+    get erro() { return ultimoErro; },
+    rotulo: () => ROTULOS[estado] || '',
+    ouvir: fn => { ouvintes.add(fn); return () => ouvintes.delete(fn); }
+  };
+})();

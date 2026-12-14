@@ -30,6 +30,9 @@ Depois abra http://localhost:5360.
 | `assets/js/pratos.js` + `assets/img/pratos/` | Fotos reais ilustrativas de cada prato (Unsplash e Wikimedia Commons, recortadas em quadrado). A foto é escolhida pelo nome do prato ou no campo "Imagem do prato" da ficha. Créditos e licenças em `creditos.html` |
 | `termos.html`, `privacidade.html`, `creditos.html` | Termos de uso, política de privacidade (LGPD) e créditos das fotos |
 | `assets/js/contato.js` | WhatsApp, e-mail e responsável: o único lugar para mudar o contato do site |
+| `conta.html`, `assets/js/conta.js` | Entrar, criar conta, esqueci a senha |
+| `assets/js/nuvem.js`, `assets/js/nuvem-config.js` | Salvamento na nuvem (Supabase). Vazio = só navegador |
+| `supabase/` | Tabela, regras de segurança e o passo a passo para ligar (`COMO-LIGAR.md`) |
 | `assets/js/app-core.js`, `app-telas.js`, `app-telas2.js` | Navegação, componentes e telas do app |
 
 ## Fórmulas

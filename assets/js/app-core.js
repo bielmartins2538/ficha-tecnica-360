@@ -128,6 +128,38 @@
   }
   const ir = h => { if (location.hash === '#/' + h) render(); else location.hash = '#/' + h; };
 
+  /* ---------- conta e nuvem ---------- */
+  const N = FT.nuvem;
+  function statusNuvem() {
+    if (!N || !N.ativo) return 'Dados salvos só neste navegador.';
+    if (!N.usuario) return 'Dados só neste navegador. <a href="conta.html#criar">Criar conta grátis</a> ou <a href="conta.html#entrar">entrar</a> para salvar na nuvem.';
+    const cor = N.estado === 'erro' || N.estado === 'offline' ? 'cor-atencao' : '';
+    return `<span class="${cor}">${N.estado === 'salvo' ? '☁️ ' : ''}${esc(N.rotulo())}</span><br><span class="tiny">${esc(N.usuario.email)}</span>`;
+  }
+  const atualizarStatus = () => { const el = document.getElementById('nuvemStatus'); if (el) el.innerHTML = statusNuvem(); };
+  function escolherVersao({ remotoEm, localDeOutraConta }) {
+    return modal({
+      titulo: 'Qual versão manter?',
+      corpo: `<p>${localDeOutraConta ? 'Este aparelho tem fichas feitas antes de você entrar na conta.' : 'Você mudou dados neste aparelho sem internet, e a conta também foi alterada em outro aparelho.'}</p>
+        <p>A sua conta foi alterada pela última vez em <b>${new Date(remotoEm).toLocaleString('pt-BR')}</b>.</p>
+        <p class="small muted">A versão que você não escolher será substituída.</p>`,
+      acoes: [{ rotulo: 'Usar a deste aparelho', classe: 'btn-claro', valor: 'aparelho' }, { rotulo: 'Usar a da conta', classe: 'btn-primario', valor: 'nuvem' }]
+    }).then(v => v || 'nuvem');
+  }
+  function secaoConta() {
+    const botoesLocais = '<button class="btn btn-claro btn-sm" data-acao="sem-demo">Apagar exemplos e começar do zero</button>';
+    if (!N || !N.ativo) return `<section class="card"><div class="card-titulo"><h2>Dados deste navegador</h2></div>
+        <p class="muted small">Ainda não há contas. Tudo fica no armazenamento local do navegador.</p>
+        <div class="ferramentas">${botoesLocais}<button class="btn btn-perigo btn-sm" id="apagarTudo">Apagar todos os dados</button></div></section>`;
+    if (!N.usuario) return `<section class="card"><div class="card-titulo"><h2>Conta e nuvem</h2></div>
+        <p class="small">Sem conta, os dados ficam só neste navegador e somem se ele for limpo. Crie uma conta grátis para salvar na nuvem e abrir em qualquer aparelho. As fichas que já estão aqui vão junto.</p>
+        <div class="ferramentas"><a class="btn btn-ouro btn-sm" href="conta.html#criar">Criar conta grátis</a><a class="btn btn-claro btn-sm" href="conta.html#entrar">Entrar</a>${botoesLocais}<button class="btn btn-perigo btn-sm" id="apagarTudo">Apagar todos os dados</button></div></section>`;
+    return `<section class="card"><div class="card-titulo"><h2>Conta e nuvem</h2></div>
+        <p class="small">Conta: <b>${esc(N.usuario.email)}</b> · <span id="nuvemStatus2">${esc(N.rotulo())}</span></p>
+        <p class="tiny muted">Cada mudança é salva neste aparelho e enviada para a sua conta em poucos segundos. Se dois aparelhos mudarem ao mesmo tempo, vale a última alteração enviada.</p>
+        <div class="ferramentas">${botoesLocais}<button class="btn btn-claro btn-sm" id="sairConta">Sair da conta</button><a class="btn btn-fantasma btn-sm" href="conta.html#nova-senha">Trocar a senha</a><button class="btn btn-perigo btn-sm" id="apagarConta">Apagar minha conta e todos os dados</button></div></section>`;
+  }
+
   function layout(atual, titulo, extraTopo = '') {
     const S = store.get(); const seg = store.segmentoAtual();
     const alertasN = store.alertas().filter(a => !a.lido).length;
@@ -136,7 +168,7 @@
       <aside class="lateral" aria-label="Menu principal">
         <a class="logo" href="index.html"><span class="logo-marca"><span></span></span>Ficha Técnica <b>360</b></a>
         <nav><ul class="menu">${MENU.map(item).join('')}</ul></nav>
-        <div class="lateral-rodape">Dados salvos só neste navegador.<br><a href="index.html">Voltar ao site</a> · <a href="privacidade.html">Privacidade</a> · <a href="termos.html">Termos</a></div>
+        <div class="lateral-rodape"><span id="nuvemStatus">${statusNuvem()}</span><br><a href="index.html">Voltar ao site</a> · <a href="privacidade.html">Privacidade</a> · <a href="termos.html">Termos</a></div>
       </aside>
       <div class="principal">
         <header class="barra-topo">
@@ -208,7 +240,7 @@
         <button class="btn btn-primario" id="comecar">Abrir o app com exemplos</button>
         <a class="btn btn-fantasma" href="index.html">Voltar ao site</a>
       </div>
-      <p class="small muted" style="margin:1.2rem 0 0">Não é preciso criar conta: este protótipo não tem servidor e guarda tudo apenas neste navegador.</p>
+      ${N && N.ativo ? `<p class="small" style="margin:1.2rem 0 0">Já tem conta? <a href="conta.html#entrar">Entrar</a> para abrir as suas fichas. Sem conta, tudo fica salvo só neste navegador.</p>` : '<p class="small muted" style="margin:1.2rem 0 0">Não é preciso criar conta: tudo fica guardado apenas neste navegador.</p>'}
     </div></div>`;
     $('#raiz').addEventListener('click', function h(e) {
       const b = e.target.closest('[data-seg]');
@@ -258,10 +290,7 @@
           ${num('mixDeliveryPct', 'Parte do faturamento no delivery', '%', '', 'Usado no ponto de equilíbrio')}
         </div>
       </section>
-      <section class="card"><div class="card-titulo"><h2>Dados deste navegador</h2></div>
-        <p class="muted small">O protótipo não tem servidor nem contas. Tudo fica no armazenamento local do navegador.</p>
-        <div class="ferramentas"><button class="btn btn-claro btn-sm" data-acao="sem-demo">Apagar exemplos e começar do zero</button><button class="btn btn-perigo btn-sm" id="apagarTudo">Apagar todos os dados</button></div>
-      </section>`,
+      ${secaoConta()}`,
       montar(el) {
         el.addEventListener('input', e => {
           const t = e.target;
@@ -281,16 +310,34 @@
             aoConfirmar: f => { if (!$('#nsNome', f).value.trim()) { $('#nsNome', f).focus(); return false; } const seg = { id: store.uid('seg'), nome: $('#nsNome', f).value.trim(), emoji: $('#nsEmoji', f).value.trim() || '🍽️', kit: $('#nsKit', f).value }; S.segmentosExtra = S.segmentosExtra || []; S.segmentosExtra.push(seg); S.cfg.segmento = seg.id; store.save(); } });
           if (v) { toast('Tipo de cozinha cadastrado e selecionado.'); render(); }
         };
-        $('#apagarTudo', el).onclick = async () => {
+        if ($('#sairConta', el)) $('#sairConta', el).onclick = async () => {
+          if (await confirmar('Sair da conta?', 'Seus dados continuam guardados na sua conta e saem deste aparelho. Para ver de novo, é só entrar.', 'Sair', 'btn-primario')) { await N.sair(); location.hash = ''; render(); toast('Você saiu da conta.'); }
+        };
+        if ($('#apagarConta', el)) $('#apagarConta', el).onclick = async () => {
+          if (await confirmar('Apagar a conta?', 'A sua conta, as fichas, compras, combos, despesas e fotos guardados na nuvem e neste aparelho serão apagados para sempre. Não é possível desfazer.', 'Apagar conta e dados', 'btn-perigo')) {
+            try { await N.apagarConta(); location.hash = ''; render(); toast('Conta e dados apagados.'); } catch (e) { toast(esc(e.message), 'aviso'); }
+          }
+        };
+        if ($('#apagarTudo', el)) $('#apagarTudo', el).onclick = async () => {
           if (await confirmar('Apagar todos os dados?', 'Fichas, compras, combos, despesas, fotos e configurações deste navegador serão apagados. Não é possível desfazer.', 'Apagar tudo', 'btn-perigo')) { store.limparTudo(); location.hash = ''; render(); }
         };
       }
     };
   };
 
-  function iniciar() {
+  async function iniciar() {
     store.load();
     window.addEventListener('hashchange', render);
+    if (N && N.ativo) {
+      $('#raiz').innerHTML = '<div class="carregando" role="status">Carregando seus dados…</div>';
+      N.ouvir(() => { atualizarStatus(); const s2 = document.getElementById('nuvemStatus2'); if (s2) s2.textContent = N.rotulo(); });
+      let atrasou = false;
+      const sync = N.sincronizar(escolherVersao).catch(() => 'erro');
+      const r = await Promise.race([sync, new Promise(res => setTimeout(() => { atrasou = true; res('demorou'); }, 10000))]);
+      if (r === 'baixou') toast('Dados da sua conta carregados.');
+      if (r === 'enviou') toast('Suas fichas foram salvas na sua conta.');
+      if (atrasou) sync.then(v => { if (v === 'baixou') { render(); toast('Dados da sua conta carregados.'); } });
+    }
     render();
   }
 

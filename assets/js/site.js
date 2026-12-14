@@ -17,7 +17,12 @@
   });
   nav.addEventListener('click', e => { if (e.target.closest('a')) { nav.classList.remove('aberto'); menuBtn.setAttribute('aria-expanded', false); menuBtn.textContent = '☰'; } });
   const dlg = $('#dlgConta');
-  document.querySelectorAll('[data-abrir-conta]').forEach(b => b.addEventListener('click', () => { nav.classList.remove('aberto'); dlg.showModal(); }));
+  const contasLigadas = !!(FT.NUVEM_CONFIG && FT.NUVEM_CONFIG.url && FT.NUVEM_CONFIG.chave);
+  document.querySelectorAll('[data-se-nuvem]').forEach(el => { el.hidden = !contasLigadas; });
+  document.querySelectorAll('[data-abrir-conta]').forEach(b => b.addEventListener('click', () => {
+    if (contasLigadas) { location.href = 'conta.html#criar'; return; }
+    nav.classList.remove('aberto'); dlg.showModal();
+  }));
 
   /* ---------- Vitrine: pratos de vários tipos de cozinha, calculados com os dados de exemplo ---------- */
   const VITRINE = [
