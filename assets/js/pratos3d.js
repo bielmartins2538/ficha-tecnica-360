@@ -1,7 +1,7 @@
 /* Ficha Técnica 360 · Pratos em 3D (three.js), modelados em código.
- * Cada prato é montado com geometrias e texturas desenhadas aqui (nenhuma imagem externa).
- * Expõe: FT.p3d.MODELOS, FT.p3d.criar(modelo), FT.p3d.thumb(modelo), FT.p3d.mostrar(el, modelo),
- *        FT.p3d.esconder(), FT.p3d.mesa(el, modelos, aoMudar)
+ * Cada prato é montado aqui com geometria procedural: superfícies deformadas por ruído, bordas arredondadas,
+ * grãos de arroz e gergelim espalhados um a um, e texturas desenhadas em canvas (nenhuma imagem externa).
+ * Expõe: FT.p3d.MODELOS, criar(id), thumb(id), mostrar(el, id), esconder(), mesa(el, ids, aoMudar), modeloDe(item)
  */
 (function () {
   window.FT = window.FT || {};
@@ -13,8 +13,24 @@
   let semente = 1;
   const R = () => { semente = (semente + 0x6D2B79F5) | 0; let t = Math.imul(semente ^ (semente >>> 15), 1 | semente); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const rs = (a, b) => a + (b - a) * R();
+  const esc = arr => arr[(R() * arr.length) | 0];
   const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
-  const PI = Math.PI;
+  const PI = Math.PI, TAU = PI * 2;
+  const V3 = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
+  const Y = V3(0, 1, 0);
+
+  /* ---------- ruído 3D suave (value noise) e fbm ---------- */
+  const PERM = new Uint8Array(512);
+  (() => { let s = 20261214; const p = [...Array(256).keys()]; for (let i = 255; i > 0; i--) { s = (s * 16807) % 2147483647; const j = s % (i + 1); [p[i], p[j]] = [p[j], p[i]]; } for (let i = 0; i < 512; i++) PERM[i] = p[i & 255]; })();
+  const hv = (x, y, z) => PERM[(PERM[(PERM[x & 255] + y) & 255] + z) & 255] / 127.5 - 1;
+  const lerp = (a, b, t) => a + (b - a) * t;
+  function ruido(x, y, z) {
+    const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = x - xi, yf = y - yi, zf = z - zi;
+    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
+    return lerp(lerp(lerp(hv(xi, yi, zi), hv(xi + 1, yi, zi), u), lerp(hv(xi, yi + 1, zi), hv(xi + 1, yi + 1, zi), u), v),
+      lerp(lerp(hv(xi, yi, zi + 1), hv(xi + 1, yi, zi + 1), u), lerp(hv(xi, yi + 1, zi + 1), hv(xi + 1, yi + 1, zi + 1), u), v), w);
+  }
+  function fbm(x, y, z, oit = 4) { let a = .5, f = 1, s = 0, n = 0; for (let i = 0; i < oit; i++) { s += a * ruido(x * f, y * f, z * f); n += a; a *= .5; f *= 2.03; } return s / n; }
 
   /* ---------- texturas desenhadas em canvas ---------- */
   const TX = {};
@@ -23,303 +39,549 @@
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d'); const s0 = semente; semente = hash(chave); desenhar(g, w, h); semente = s0;
     const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 8;
-    if (repetir) { t.wrapS = t.wrapT = T.RepeatWrapping; }
+    if (repetir) t.wrapS = t.wrapT = T.RepeatWrapping;
     TX[chave] = t; return t;
   }
   const rep = (t, x, y) => { const c = t.clone(); c.needsUpdate = true; c.wrapS = c.wrapT = T.RepeatWrapping; c.repeat.set(x, y); return c; };
-  const elipse = (g, x, y, rx, ry, a, cor) => { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, PI * 2); g.fillStyle = cor; g.fill(); g.restore(); };
-  const ruido = (g, w, h, n, cores, tam = 1.5) => { for (let i = 0; i < n; i++) { g.fillStyle = cores[(R() * cores.length) | 0]; g.fillRect(R() * w, R() * h, tam * rs(.5, 1.5), tam * rs(.5, 1.5)); } };
+  const elipse = (g, x, y, rx, ry, a, cor) => { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, TAU); g.fillStyle = cor; g.fill(); g.restore(); };
+  const pontos = (g, w, h, n, cores, tam = 1.5) => { for (let i = 0; i < n; i++) { g.fillStyle = cores[(R() * cores.length) | 0]; g.fillRect(R() * w, R() * h, tam * rs(.5, 1.5), tam * rs(.5, 1.5)); } };
+  const mancha = (g, x, y, r, cor) => { const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, cor); rg.addColorStop(1, cor.replace(/[\d.]+\)$/, '0)')); g.fillStyle = rg; g.fillRect(x - r, y - r, r * 2, r * 2); };
 
   const X = {
+    ruido: () => tex('ruido', 256, 256, (g, w, h) => { const d = g.createImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = 128 + 110 * fbm(x / 22, y / 22, 3.3, 5); const i = (y * w + x) * 4; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); }, true),
     arroz: () => tex('arroz', 256, 256, (g, w, h) => {
-      g.fillStyle = '#e9e3d6'; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 1500; i++) { const x = R() * w, y = R() * h, a = R() * PI; elipse(g, x + 1, y + 1.5, 6.5, 2.8, a, 'rgba(150,140,120,.35)'); elipse(g, x, y, 6, 2.6, a, R() < .5 ? '#fbfaf5' : '#f3efe4'); }
-    }, true),
-    arrozGergelim: () => tex('arrozGergelim', 256, 256, (g, w, h) => {
-      g.drawImage(X.arroz().image, 0, 0);
-      for (let i = 0; i < 90; i++) elipse(g, R() * w, R() * h, 4, 2.2, R() * PI, R() < .8 ? '#e7cf95' : '#2a231d');
+      g.fillStyle = '#e6e0d2'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 1500; i++) { const x = R() * w, y = R() * h, a = R() * PI; elipse(g, x + 1, y + 1.5, 6.5, 2.8, a, 'rgba(140,130,110,.35)'); elipse(g, x, y, 6, 2.6, a, R() < .5 ? '#fbfaf5' : '#f1ede2'); }
     }, true),
     nori: () => tex('nori', 256, 256, (g, w, h) => {
-      g.fillStyle = '#1b261b'; g.fillRect(0, 0, w, h);
-      ruido(g, w, h, 5000, ['rgba(52,72,46,.55)', 'rgba(8,12,8,.6)', 'rgba(70,92,60,.35)'], 1.6);
-      g.strokeStyle = 'rgba(80,100,70,.18)'; for (let i = 0; i < 40; i++) { g.beginPath(); g.moveTo(0, R() * h); g.lineTo(w, R() * h); g.stroke(); }
+      g.fillStyle = '#18221a'; g.fillRect(0, 0, w, h);
+      pontos(g, w, h, 6000, ['rgba(52,74,46,.55)', 'rgba(6,10,6,.6)', 'rgba(74,96,62,.35)', 'rgba(30,48,34,.5)'], 1.7);
+      g.strokeStyle = 'rgba(90,110,80,.16)'; for (let i = 0; i < 50; i++) { g.beginPath(); const y = R() * h; g.moveTo(0, y); g.lineTo(w, y + rs(-6, 6)); g.lineWidth = rs(.5, 1.5); g.stroke(); }
     }, true),
-    salmao: () => tex('salmao', 256, 256, (g, w, h) => {
-      const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#ee6a33'); gr.addColorStop(.5, '#f58a52'); gr.addColorStop(1, '#ef7038');
+    salmao: () => tex('salmao', 512, 512, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#e9612b'); gr.addColorStop(.5, '#f47e45'); gr.addColorStop(1, '#ec6a32');
       g.fillStyle = gr; g.fillRect(0, 0, w, h);
-      for (let i = -2; i < 9; i++) { g.beginPath(); const x0 = i * 34; g.moveTo(x0, 0); g.bezierCurveTo(x0 + 40, h * .3, x0 - 20, h * .7, x0 + 30, h); g.lineWidth = rs(3, 6); g.strokeStyle = 'rgba(255,236,220,.85)'; g.stroke(); }
-      ruido(g, w, h, 600, ['rgba(255,180,140,.25)', 'rgba(210,80,40,.25)'], 2);
+      for (let i = -3; i < 14; i++) {
+        const x0 = i * 40 + rs(-6, 6);
+        g.beginPath(); g.moveTo(x0, 0); g.bezierCurveTo(x0 + 55, h * .28, x0 - 30, h * .62, x0 + 38, h);
+        g.lineWidth = rs(5, 9); g.strokeStyle = 'rgba(255,226,206,.92)'; g.stroke();
+        g.lineWidth = rs(10, 16); g.strokeStyle = 'rgba(255,190,150,.25)'; g.stroke();
+      }
+      pontos(g, w, h, 900, ['rgba(255,170,120,.25)', 'rgba(200,70,30,.22)'], 2.5);
     }, true),
-    atum: () => tex('atum', 256, 256, (g, w, h) => {
-      const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#a3172f'); gr.addColorStop(1, '#c53148');
+    atum: () => tex('atum', 512, 512, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#9c1430'); gr.addColorStop(.5, '#bd2640'); gr.addColorStop(1, '#a51a33');
       g.fillStyle = gr; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 10; i++) { g.beginPath(); g.moveTo(i * 28, 0); g.quadraticCurveTo(i * 28 + 30, h / 2, i * 28, h); g.lineWidth = 2; g.strokeStyle = 'rgba(255,170,170,.25)'; g.stroke(); }
+      for (let i = -2; i < 16; i++) { g.beginPath(); const x0 = i * 34; g.moveTo(x0, 0); g.bezierCurveTo(x0 + 40, h * .3, x0 - 20, h * .7, x0 + 26, h); g.lineWidth = rs(1.5, 3.5); g.strokeStyle = 'rgba(240,150,160,.28)'; g.stroke(); }
+      pontos(g, w, h, 1200, ['rgba(255,120,130,.15)', 'rgba(90,0,20,.25)'], 2);
     }, true),
     corteUramaki: () => tex('corteUramaki', 256, 256, (g, w) => {
       const c = w / 2;
-      g.save(); g.beginPath(); g.arc(c, c, c, 0, PI * 2); g.clip(); g.drawImage(X.arroz().image, 0, 0);
-      g.beginPath(); g.arc(c, c, c * .6, 0, PI * 2); g.lineWidth = 7; g.strokeStyle = '#18221a'; g.stroke();
-      g.save(); g.beginPath(); g.arc(c, c, c * .57, 0, PI * 2); g.clip();
-      g.drawImage(X.salmao().image, c - 60, c - 52, 72, 104);
-      g.fillStyle = '#fbf8ef'; g.beginPath(); g.roundRect ? g.roundRect(c + 14, c - 46, 44, 92, 14) : g.rect(c + 14, c - 46, 44, 92); g.fill();
-      g.restore(); g.restore();
-      for (let i = 0; i < 70; i++) { const a = R() * PI * 2, r = c * rs(.72, .97); elipse(g, c + Math.cos(a) * r, c + Math.sin(a) * r, 4, 2, R() * PI, R() < .85 ? '#e2c98c' : '#2a231d'); }
+      g.save(); g.beginPath(); g.arc(c, c, c, 0, TAU); g.clip(); g.drawImage(X.arroz().image, 0, 0);
+      g.beginPath(); g.arc(c, c, c * .6, 0, TAU); g.lineWidth = 8; g.strokeStyle = '#141d16'; g.stroke(); g.restore();
     }),
     corteHosso: () => tex('corteHosso', 256, 256, (g, w) => {
       const c = w / 2;
-      g.save(); g.beginPath(); g.arc(c, c, c, 0, PI * 2); g.clip(); g.drawImage(X.arroz().image, 0, 0); g.restore();
-      g.beginPath(); g.arc(c, c, c - 7, 0, PI * 2); g.lineWidth = 14; g.strokeStyle = '#18221a'; g.stroke();
-      g.fillStyle = '#4f8f33'; g.fillRect(c - 26, c - 26, 52, 52); g.fillStyle = '#bfe08f'; g.fillRect(c - 18, c - 18, 36, 36);
-      g.fillStyle = 'rgba(255,255,230,.6)'; for (let i = 0; i < 6; i++) elipse(g, c + rs(-10, 10), c + rs(-10, 10), 3, 1.5, R() * PI, 'rgba(240,250,210,.8)');
+      g.save(); g.beginPath(); g.arc(c, c, c, 0, TAU); g.clip(); g.drawImage(X.arroz().image, 0, 0); g.restore();
+      g.beginPath(); g.arc(c, c, c - 5, 0, TAU); g.lineWidth = 10; g.strokeStyle = '#141d16'; g.stroke();
     }),
     madeira: () => tex('madeira', 512, 512, (g, w, h) => {
-      g.fillStyle = '#a8713c'; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 70; i++) { g.beginPath(); const y = R() * h; g.moveTo(0, y); for (let x = 0; x <= w; x += 32) g.lineTo(x, y + Math.sin(x * .02 + i) * 6 + rs(-2, 2)); g.lineWidth = rs(1, 4); g.strokeStyle = R() < .5 ? 'rgba(95,52,20,.28)' : 'rgba(220,170,110,.18)'; g.stroke(); }
+      g.fillStyle = '#b07a44'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 90; i++) { g.beginPath(); const y = R() * h; g.moveTo(0, y); for (let x = 0; x <= w; x += 24) g.lineTo(x, y + Math.sin(x * .018 + i) * 7 + rs(-1.5, 1.5)); g.lineWidth = rs(.8, 3.5); g.strokeStyle = R() < .55 ? 'rgba(95,52,20,.26)' : 'rgba(225,178,118,.2)'; g.stroke(); }
+      for (let i = 0; i < 4; i++) { const x = R() * w, y = R() * h; for (let k = 6; k > 0; k--) elipse(g, x, y, k * 5, k * 2.2, 0, `rgba(110,60,25,${.07 * k / 6})`); }
     }, true),
-    ardosia: () => tex('ardosia', 256, 256, (g, w, h) => { g.fillStyle = '#26272c'; g.fillRect(0, 0, w, h); ruido(g, w, h, 3000, ['rgba(70,72,80,.5)', 'rgba(15,15,18,.6)'], 2); }, true),
+    ardosia: () => tex('ardosia', 512, 512, (g, w, h) => {
+      g.fillStyle = '#25262b'; g.fillRect(0, 0, w, h);
+      pontos(g, w, h, 9000, ['rgba(72,74,82,.45)', 'rgba(12,12,15,.55)', 'rgba(95,97,105,.25)'], 2.2);
+      g.strokeStyle = 'rgba(80,82,92,.25)'; for (let i = 0; i < 40; i++) { g.beginPath(); const y = R() * h; g.moveTo(0, y); g.lineTo(w, y + rs(-20, 20)); g.lineWidth = rs(.5, 2); g.stroke(); }
+    }, true),
     borda: () => tex('borda', 256, 128, (g, w, h) => {
-      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#c98b45'); gr.addColorStop(.5, '#e0aa62'); gr.addColorStop(1, '#b97a39');
+      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#c4823c'); gr.addColorStop(.5, '#e0aa62'); gr.addColorStop(1, '#b97a39');
       g.fillStyle = gr; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 60; i++) { const x = R() * w, y = R() * h, r = rs(3, 10); const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, 'rgba(120,60,20,.55)'); rg.addColorStop(1, 'rgba(120,60,20,0)'); g.fillStyle = rg; g.fillRect(x - r, y - r, r * 2, r * 2); }
-      ruido(g, w, h, 500, ['rgba(255,230,180,.35)'], 1.5);
+      for (let i = 0; i < 60; i++) mancha(g, R() * w, R() * h, rs(3, 10), 'rgba(110,52,16,.55)');
+      pontos(g, w, h, 600, ['rgba(255,232,190,.35)'], 1.5);
     }, true),
-    topoPizza: tipo => tex('topoPizza-' + tipo, 512, 512, (g, w) => {
+    topoPizza: tipo => tex('topoPizza-' + tipo, 1024, 1024, (g, w) => {
       const c = w / 2;
-      g.fillStyle = '#d49a52'; g.beginPath(); g.arc(c, c, c, 0, PI * 2); g.fill();
+      // massa (fração 0,86 a 1 do raio) com manchas de forno
+      const gm = g.createRadialGradient(c, c, c * .84, c, c, c); gm.addColorStop(0, '#d7a35c'); gm.addColorStop(.45, '#c98739'); gm.addColorStop(.8, '#b26f2c'); gm.addColorStop(1, '#9a5c22');
+      g.fillStyle = gm; g.beginPath(); g.arc(c, c, c, 0, TAU); g.fill();
+      for (let i = 0; i < 260; i++) { const a = R() * TAU, r = c * rs(.87, .99); mancha(g, c + Math.cos(a) * r, c + Math.sin(a) * r, rs(4, 16), `rgba(${R() < .3 ? '40,22,10' : '120,62,20'},${rs(.3, .7).toFixed(2)})`); }
+      pontos(g, w, w, 2500, ['rgba(250,225,180,.35)', 'rgba(90,50,20,.3)'], 2);
       if (tipo === 'chocolate') {
-        const gr = g.createRadialGradient(c - 60, c - 60, 10, c, c, c); gr.addColorStop(0, '#6a3b22'); gr.addColorStop(1, '#3a1d10');
-        g.fillStyle = gr; g.beginPath(); g.arc(c, c, c * .9, 0, PI * 2); g.fill();
-        for (let i = 0; i < 40; i++) elipse(g, c + rs(-200, 200), c + rs(-200, 200), rs(10, 30), rs(4, 10), R() * PI, 'rgba(140,80,45,.35)');
-      } else {
-        g.fillStyle = '#b3301c'; g.beginPath(); g.arc(c, c, c * .92, 0, PI * 2); g.fill();
-        g.fillStyle = tipo === 'frango' ? '#f3d88f' : '#f2cb63';
-        g.beginPath(); for (let a = 0; a <= PI * 2 + .01; a += .05) { const r = c * (.86 + Math.sin(a * 9) * .015 + Math.sin(a * 23) * .01); g.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r); } g.fill();
-        for (let i = 0; i < 160; i++) { const a = R() * PI * 2, r = R() * c * .82; elipse(g, c + Math.cos(a) * r, c + Math.sin(a) * r, rs(8, 26), rs(5, 14), R() * PI, R() < .5 ? 'rgba(250,226,150,.75)' : 'rgba(222,170,70,.55)'); }
-        for (let i = 0; i < 45; i++) { const a = R() * PI * 2, r = R() * c * .8, x = c + Math.cos(a) * r, y = c + Math.sin(a) * r, rr = rs(6, 18); const rg = g.createRadialGradient(x, y, 0, x, y, rr); rg.addColorStop(0, 'rgba(176,104,36,.75)'); rg.addColorStop(1, 'rgba(176,104,36,0)'); g.fillStyle = rg; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }
-        for (let i = 0; i < 420; i++) { const a = R() * PI * 2, r = R() * c * .85; g.fillStyle = R() < .6 ? '#4b6a2a' : '#2f4418'; g.fillRect(c + Math.cos(a) * r, c + Math.sin(a) * r, rs(1.5, 3.5), rs(1.5, 3)); }
+        const gr = g.createRadialGradient(c - 90, c - 90, 10, c, c, c * .9); gr.addColorStop(0, '#6e3c22'); gr.addColorStop(1, '#3b1d10');
+        g.fillStyle = gr; g.beginPath(); g.arc(c, c, c * .87, 0, TAU); g.fill();
+        for (let i = 0; i < 80; i++) elipse(g, c + rs(-380, 380), c + rs(-380, 380), rs(14, 46), rs(5, 14), R() * PI, 'rgba(150,90,55,.22)');
+        return;
       }
-      g.strokeStyle = 'rgba(120,70,30,.35)'; g.lineWidth = 2;
-      for (let i = 0; i < 4; i++) { const a = i * PI / 4; g.beginPath(); g.moveTo(c - Math.cos(a) * c * .9, c - Math.sin(a) * c * .9); g.lineTo(c + Math.cos(a) * c * .9, c + Math.sin(a) * c * .9); g.stroke(); }
+      // molho aparecendo na borda do queijo
+      g.fillStyle = '#a8291a'; g.beginPath(); g.arc(c, c, c * .875, 0, TAU); g.fill();
+      for (let i = 0; i < 160; i++) { const a = R() * TAU, r = c * rs(.78, .87); mancha(g, c + Math.cos(a) * r, c + Math.sin(a) * r, rs(5, 12), 'rgba(120,20,10,.5)'); }
+      // queijo derretido com bolhas tostadas
+      const cq = tipo === 'frango' ? '#f6e2a8' : '#f3cf6a';
+      g.fillStyle = cq; g.beginPath();
+      for (let a = 0; a <= TAU + .01; a += .02) { const r = c * (.83 + .025 * Math.sin(a * 11) + .018 * Math.sin(a * 29 + 1) + .01 * Math.sin(a * 53)); g.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r); }
+      g.fill();
+      for (let i = 0; i < 380; i++) { const a = R() * TAU, r = Math.sqrt(R()) * c * .8; elipse(g, c + Math.cos(a) * r, c + Math.sin(a) * r, rs(12, 40), rs(7, 22), R() * PI, R() < .5 ? 'rgba(255,238,170,.55)' : 'rgba(226,170,70,.4)'); }
+      for (let i = 0; i < 110; i++) { const a = R() * TAU, r = Math.sqrt(R()) * c * .8, x = c + Math.cos(a) * r, y = c + Math.sin(a) * r; const rr = rs(8, 26); mancha(g, x, y, rr, 'rgba(176,100,30,.7)'); if (R() < .35) mancha(g, x, y, rr * .4, 'rgba(110,55,15,.7)'); }
+      for (let i = 0; i < 60; i++) { const a = R() * TAU, r = Math.sqrt(R()) * c * .78; mancha(g, c + Math.cos(a) * r, c + Math.sin(a) * r, rs(6, 14), 'rgba(225,120,40,.35)'); }
     }),
-    calabresa: () => tex('calabresa', 128, 128, (g, w) => {
-      const c = w / 2; const gr = g.createRadialGradient(c, c, 5, c, c, c); gr.addColorStop(0, '#c85660'); gr.addColorStop(1, '#a23843');
+    calabresa: () => tex('calabresa', 256, 256, (g, w) => {
+      const c = w / 2; const gr = g.createRadialGradient(c, c, 10, c, c, c); gr.addColorStop(0, '#cf5c63'); gr.addColorStop(.85, '#a83a45'); gr.addColorStop(1, '#5e1820');
       g.fillStyle = gr; g.fillRect(0, 0, w, w);
-      for (let i = 0; i < 26; i++) elipse(g, c + rs(-44, 44), c + rs(-44, 44), rs(3, 6), rs(2, 5), R() * PI, '#f3cfc6');
-      g.beginPath(); g.arc(c, c, c - 4, 0, PI * 2); g.lineWidth = 8; g.strokeStyle = '#6e1f29'; g.stroke();
+      for (let i = 0; i < 70; i++) { const a = R() * TAU, r = Math.sqrt(R()) * c * .8; elipse(g, c + Math.cos(a) * r, c + Math.sin(a) * r, rs(4, 10), rs(3, 8), R() * PI, R() < .8 ? '#f4d6cd' : '#e9b9ad'); }
+      pontos(g, w, w, 300, ['rgba(60,10,10,.4)'], 2.5);
+      g.beginPath(); g.arc(c, c, c - 6, 0, TAU); g.lineWidth = 12; g.strokeStyle = '#5a1720'; g.stroke();
     }),
-    tomate: () => tex('tomate', 128, 128, (g, w) => {
-      const c = w / 2; g.fillStyle = '#d02c22'; g.fillRect(0, 0, w, w);
-      g.fillStyle = '#e8553f'; g.beginPath(); g.arc(c, c, c - 9, 0, PI * 2); g.fill();
-      for (let i = 0; i < 5; i++) { const a = i * PI * 2 / 5; elipse(g, c + Math.cos(a) * 28, c + Math.sin(a) * 28, 17, 11, a, '#f39a72'); for (let k = 0; k < 4; k++) elipse(g, c + Math.cos(a) * rs(22, 34), c + Math.sin(a) * rs(22, 34), 3, 2, a, '#f4d36b'); }
-      g.fillStyle = '#e1473a'; g.beginPath(); g.arc(c, c, 11, 0, PI * 2); g.fill();
+    tomate: () => tex('tomate', 256, 256, (g, w) => {
+      const c = w / 2; g.fillStyle = '#c4261d'; g.fillRect(0, 0, w, w);
+      const gr = g.createRadialGradient(c, c, 10, c, c, c - 12); gr.addColorStop(0, '#f06a52'); gr.addColorStop(1, '#de3c2c'); g.fillStyle = gr; g.beginPath(); g.arc(c, c, c - 14, 0, TAU); g.fill();
+      for (let i = 0; i < 6; i++) { const a = i * TAU / 6 + .2; elipse(g, c + Math.cos(a) * 58, c + Math.sin(a) * 58, 34, 22, a, 'rgba(250,160,120,.9)'); for (let k = 0; k < 7; k++) elipse(g, c + Math.cos(a) * rs(44, 70), c + Math.sin(a) * rs(44, 70), 5, 3, a, '#f5d777'); }
+      g.fillStyle = '#e44a3a'; g.beginPath(); g.arc(c, c, 22, 0, TAU); g.fill();
+      for (let i = 0; i < 6; i++) { const a = i * TAU / 6 + .2 + TAU / 12; g.strokeStyle = '#e0483a'; g.lineWidth = 9; g.beginPath(); g.moveTo(c, c); g.lineTo(c + Math.cos(a) * 100, c + Math.sin(a) * 100); g.stroke(); }
     }),
-    pao: () => tex('pao', 256, 256, (g, w, h) => {
-      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#d79446'); gr.addColorStop(.6, '#b9681f'); gr.addColorStop(1, '#a95a18');
+    paoTopo: () => tex('paoTopo', 256, 512, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#8e4512'); gr.addColorStop(.3, '#a9581b'); gr.addColorStop(.62, '#c77a32'); gr.addColorStop(.86, '#e0a95c'); gr.addColorStop(1, '#efcb8e');
       g.fillStyle = gr; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 80; i++) elipse(g, R() * w, rs(h * .25, h * .95), 4.5, 2.2, R() * PI, '#f4e3b8');
+      for (let i = 0; i < 140; i++) mancha(g, R() * w, R() * h * .8, rs(4, 14), 'rgba(140,70,20,.25)');
+      pontos(g, w, h, 1500, ['rgba(255,230,190,.25)', 'rgba(110,55,15,.2)'], 2);
+    }),
+    paoBase: () => tex('paoBase', 256, 256, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#e9b56d'); gr.addColorStop(1, '#c98a44');
+      g.fillStyle = gr; g.fillRect(0, 0, w, h); pontos(g, w, h, 900, ['rgba(255,230,190,.3)', 'rgba(110,55,15,.2)'], 2);
+    }),
+    miolo: () => tex('miolo', 256, 256, (g, w, h) => {
+      g.fillStyle = '#f0d59e'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 500; i++) elipse(g, R() * w, R() * h, rs(1.5, 5), rs(1, 3), R() * PI, R() < .6 ? 'rgba(196,150,82,.55)' : 'rgba(255,244,216,.7)');
+    }),
+    carne: () => tex('carne', 512, 512, (g, w, h) => {
+      g.fillStyle = '#4d2817'; g.fillRect(0, 0, w, h);
+      pontos(g, w, h, 16000, ['rgba(120,66,38,.55)', 'rgba(28,14,8,.65)', 'rgba(150,92,56,.35)', 'rgba(70,36,20,.5)'], 2.8);
+      for (let i = 0; i < 60; i++) mancha(g, R() * w, R() * h, rs(8, 22), 'rgba(20,10,5,.35)');
     }, true),
-    miolo: () => tex('miolo', 128, 128, (g, w, h) => { g.fillStyle = '#efd39c'; g.fillRect(0, 0, w, h); ruido(g, w, h, 900, ['rgba(200,160,90,.5)', 'rgba(255,240,210,.6)'], 2); }),
-    carne: () => tex('carne', 256, 256, (g, w, h) => {
-      g.fillStyle = '#5a301e'; g.fillRect(0, 0, w, h);
-      ruido(g, w, h, 4000, ['rgba(130,75,45,.6)', 'rgba(35,18,10,.7)', 'rgba(160,100,60,.4)'], 2.5);
-    }, true),
-    grelha: cor => tex('grelha-' + cor, 256, 256, (g, w, h) => {
+    grelha: cor => tex('grelha-' + cor, 512, 512, (g, w, h) => {
       g.fillStyle = cor; g.fillRect(0, 0, w, h);
-      ruido(g, w, h, 1800, ['rgba(255,240,210,.25)', 'rgba(90,50,20,.25)'], 2.5);
-      g.strokeStyle = 'rgba(70,35,12,.75)'; g.lineWidth = 9; g.lineCap = 'round';
-      for (let i = -4; i < 10; i++) { g.beginPath(); g.moveTo(i * 34, 0); g.lineTo(i * 34 + 90, h); g.stroke(); }
+      pontos(g, w, h, 6000, ['rgba(255,240,210,.22)', 'rgba(90,50,20,.25)'], 3);
+      for (let i = 0; i < 40; i++) mancha(g, R() * w, R() * h, rs(10, 30), 'rgba(140,80,30,.25)');
+      g.lineCap = 'round';
+      for (let i = -6; i < 16; i++) { g.beginPath(); g.moveTo(i * 44, 0); g.lineTo(i * 44 + 140, h); g.lineWidth = 15; g.strokeStyle = 'rgba(60,28,10,.55)'; g.stroke(); g.lineWidth = 8; g.strokeStyle = 'rgba(40,18,6,.75)'; g.stroke(); }
     }, true),
-    alface: () => tex('alface', 256, 256, (g, w, h) => {
-      g.fillStyle = '#7cbf48'; g.fillRect(0, 0, w, h);
-      g.strokeStyle = 'rgba(220,245,180,.6)'; g.lineWidth = 3;
-      for (let i = 0; i < 14; i++) { const a = i * PI * 2 / 14; g.beginPath(); g.moveTo(w / 2, h / 2); g.quadraticCurveTo(w / 2 + Math.cos(a + .3) * 60, h / 2 + Math.sin(a + .3) * 60, w / 2 + Math.cos(a) * 128, h / 2 + Math.sin(a) * 128); g.stroke(); }
-      ruido(g, w, h, 800, ['rgba(60,130,30,.35)', 'rgba(170,220,120,.35)'], 3);
+    alface: () => tex('alface', 512, 512, (g, w, h) => {
+      const gr = g.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w / 2); gr.addColorStop(0, '#d9efb0'); gr.addColorStop(.45, '#94cc58'); gr.addColorStop(1, '#5fa333');
+      g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      g.lineCap = 'round';
+      for (let i = 0; i < 22; i++) { const a = i * TAU / 22 + rs(-.05, .05); g.beginPath(); g.moveTo(w / 2, h / 2); g.quadraticCurveTo(w / 2 + Math.cos(a + .25) * 120, h / 2 + Math.sin(a + .25) * 120, w / 2 + Math.cos(a) * 260, h / 2 + Math.sin(a) * 260); g.lineWidth = rs(3, 6); g.strokeStyle = 'rgba(235,250,200,.7)'; g.stroke(); }
+      pontos(g, w, h, 2000, ['rgba(50,120,30,.3)', 'rgba(190,230,140,.3)'], 3);
     }),
-    bacon: () => tex('bacon', 256, 64, (g, w, h) => {
-      const faixas = ['#a8343a', '#f0cdbf', '#b8454a', '#ead1c2', '#9c2f35'];
-      let y = 0; faixas.forEach((c, i) => { const hh = i % 2 ? 9 : 16; g.fillStyle = c; g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= w; x += 16) g.lineTo(x, y + Math.sin(x * .05 + i) * 3); g.lineTo(w, y + hh + 4); g.lineTo(0, y + hh + 4); g.fill(); y += hh; });
+    folha: cor => tex('folha-' + cor, 256, 256, (g, w, h) => {
+      g.fillStyle = cor; g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
+      g.lineWidth = 1.5; for (let i = 1; i < 9; i++) { const x = i * w / 9; g.beginPath(); g.moveTo(x, h / 2); g.quadraticCurveTo(x + 18, h / 2 - 40, x + 40, 10); g.moveTo(x, h / 2); g.quadraticCurveTo(x + 18, h / 2 + 40, x + 40, h - 10); g.stroke(); }
+      pontos(g, w, h, 900, ['rgba(0,40,0,.18)', 'rgba(255,255,255,.08)'], 2);
     }),
-    papel: () => tex('papel', 256, 256, (g, w, h) => { g.fillStyle = '#c79c64'; g.fillRect(0, 0, w, h); ruido(g, w, h, 2500, ['rgba(150,110,60,.4)', 'rgba(230,200,150,.35)'], 2); }, true),
-    lata: () => tex('lata', 512, 256, (g, w, h) => {
-      g.fillStyle = '#b8121f'; g.fillRect(0, 0, w, h);
-      g.fillStyle = '#d9d9dc'; g.fillRect(0, 0, w, 18); g.fillRect(0, h - 18, w, 18);
-      g.fillStyle = '#f4f1ea'; g.beginPath(); g.moveTo(0, 150); for (let x = 0; x <= w; x += 8) g.lineTo(x, 150 + Math.sin(x / w * PI * 4) * 16); g.lineTo(w, 175); for (let x = w; x >= 0; x -= 8) g.lineTo(x, 175 + Math.sin(x / w * PI * 4) * 16); g.fill();
-      g.fillStyle = '#fff'; g.font = 'bold 54px Arial, sans-serif'; g.textAlign = 'center'; g.fillText('REFRI', w * .25, 115); g.fillText('REFRI', w * .75, 115);
+    bacon: () => tex('bacon', 512, 128, (g, w, h) => {
+      const faixas = [['#8f2a2e', 22], ['#f0cdb9', 12], ['#a63b3d', 20], ['#ecd1bd', 10], ['#7e2428', 18], ['#e7c4ac', 14], ['#952f32', 32]];
+      let y = 0; faixas.forEach(([c, hh], i) => { g.fillStyle = c; g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= w; x += 16) g.lineTo(x, y + Math.sin(x * .03 + i) * 4); g.lineTo(w, y + hh + 6); g.lineTo(0, y + hh + 6); g.fill(); y += hh; });
+      for (let i = 0; i < 50; i++) mancha(g, R() * w, R() * h, rs(6, 18), 'rgba(70,20,10,.4)');
     }),
-    citrico: () => tex('citrico', 128, 128, (g, w) => {
-      const c = w / 2; g.fillStyle = '#9cc63a'; g.fillRect(0, 0, w, w);
-      g.fillStyle = '#f4f7d8'; g.beginPath(); g.arc(c, c, c - 6, 0, PI * 2); g.fill();
-      for (let i = 0; i < 9; i++) { const a = i * PI * 2 / 9; g.fillStyle = '#d6e86a'; g.beginPath(); g.moveTo(c, c); g.arc(c, c, c - 12, a + .06, a + PI * 2 / 9 - .06); g.fill(); }
+    caixaFritas: () => tex('caixaFritas', 512, 256, (g, w, h) => {
+      g.fillStyle = '#0f1b3d'; g.fillRect(0, 0, w, h);
+      const ouro = g.createLinearGradient(0, 0, w, 0); ouro.addColorStop(0, '#9a6c20'); ouro.addColorStop(.5, '#edd08a'); ouro.addColorStop(1, '#a0741f');
+      g.fillStyle = ouro; g.fillRect(0, h * .66, w, 12); g.fillRect(0, h * .74, w, 4);
+      g.strokeStyle = ouro; g.lineWidth = 7; for (let k = 0; k < 2; k++) { const x = w * (.25 + k * .5); g.beginPath(); g.arc(x, h * .36, 30, .3, TAU - .5); g.stroke(); }
+      pontos(g, w, h, 1500, ['rgba(255,255,255,.04)'], 2);
+    }),
+    lata: () => tex('lata', 1024, 512, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#c4131f'); gr.addColorStop(.5, '#d81e2a'); gr.addColorStop(1, '#b01019');
+      g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#d9d9dc'; g.fillRect(0, 0, w, 28); g.fillRect(0, h - 28, w, 28);
+      g.fillStyle = '#f6f2ea'; g.beginPath(); g.moveTo(0, 300); for (let x = 0; x <= w; x += 8) g.lineTo(x, 300 + Math.sin(x / w * TAU * 2) * 34); g.lineTo(w, 350); for (let x = w; x >= 0; x -= 8) g.lineTo(x, 350 + Math.sin(x / w * TAU * 2 + .5) * 34); g.fill();
+      g.fillStyle = '#fff'; g.font = 'bold italic 120px Arial, sans-serif'; g.textAlign = 'center'; g.fillText('Refri', w * .25, 230); g.fillText('Refri', w * .75, 230);
+      g.font = 'bold 34px Arial, sans-serif'; g.fillText('350 ml', w * .25, 440); g.fillText('350 ml', w * .75, 440);
+      for (let i = 0; i < 160; i++) mancha(g, R() * w, rs(40, h - 40), rs(2, 6), 'rgba(255,255,255,.45)');
+    }),
+    citrico: () => tex('citrico', 256, 256, (g, w) => {
+      const c = w / 2; g.fillStyle = '#8fbf2f'; g.fillRect(0, 0, w, w);
+      g.fillStyle = '#f2f6d6'; g.beginPath(); g.arc(c, c, c - 9, 0, TAU); g.fill();
+      for (let i = 0; i < 10; i++) { const a = i * TAU / 10; g.fillStyle = '#d4e870'; g.beginPath(); g.moveTo(c, c); g.arc(c, c, c - 18, a + .05, a + TAU / 10 - .05); g.fill(); for (let k = 0; k < 14; k++) { const aa = a + rs(.1, TAU / 10 - .1), r = rs(20, c - 24); elipse(g, c + Math.cos(aa) * r, c + Math.sin(aa) * r, 4, 1.5, aa, 'rgba(240,250,190,.7)'); } }
     }),
     canudo: () => tex('canudo', 64, 256, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#c99a42'; for (let y = -64; y < h; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y + 24); g.lineTo(w, y + 36); g.lineTo(0, y + 12); g.fill(); } }, true),
-    molhoFeijao: () => tex('molhoFeijao', 128, 128, (g, w, h) => { g.fillStyle = '#3c2014'; g.fillRect(0, 0, w, h); ruido(g, w, h, 900, ['rgba(110,60,35,.5)', 'rgba(20,10,5,.5)'], 3); }, true)
+    molhoFeijao: () => tex('molhoFeijao', 256, 256, (g, w, h) => { g.fillStyle = '#3a1f13'; g.fillRect(0, 0, w, h); pontos(g, w, h, 2500, ['rgba(110,60,35,.5)', 'rgba(20,10,5,.5)'], 3); }, true),
+    aluminio: () => tex('aluminio', 512, 256, (g, w, h) => {
+      g.fillStyle = '#c9ccd1'; g.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 3) { g.fillStyle = `rgba(${R() < .5 ? '255,255,255' : '90,95,105'},${rs(.05, .22).toFixed(2)})`; g.fillRect(x, 0, 2, h); }
+      pontos(g, w, h, 2000, ['rgba(255,255,255,.2)', 'rgba(80,85,95,.2)'], 2);
+    }, true)
   };
 
   /* ---------- materiais ---------- */
   const MC = {};
   const mat = (chave, f) => MC[chave] || (MC[chave] = f());
-  const std = (o) => new T.MeshStandardMaterial(Object.assign({ roughness: .6, metalness: 0 }, o));
+  const std = o => new T.MeshStandardMaterial(Object.assign({ roughness: .6, metalness: 0, side: T.DoubleSide }, o));
+  const fis = o => new T.MeshPhysicalMaterial(Object.assign({ roughness: .5, metalness: 0, side: T.DoubleSide }, o));
   const M = {
-    louca: () => mat('louca', () => std({ color: '#f7f6f2', roughness: .18 })),
-    ardosia: () => mat('ardosia', () => std({ map: rep(X.ardosia(), 2, 2), roughness: .85 })),
-    madeira: () => mat('madeira', () => std({ map: rep(X.madeira(), 1, 1), roughness: .7 })),
-    arroz: (rx = 1, ry = 1) => mat('arroz' + rx + ry, () => std({ map: rep(X.arroz(), rx, ry), roughness: .8 })),
-    nori: () => mat('nori', () => std({ map: rep(X.nori(), 2, 1), roughness: .75, side: T.DoubleSide })),
-    salmao: () => mat('salmao', () => std({ map: rep(X.salmao(), 1, 1), roughness: .35 })),
-    atum: () => mat('atum', () => std({ map: rep(X.atum(), 1, 1), roughness: .35 })),
-    cream: () => mat('cream', () => std({ color: '#fbf8ef', roughness: .45 })),
-    borda: () => mat('borda', () => std({ map: rep(X.borda(), 6, 1), roughness: .75 })),
-    aluminio: () => mat('aluminio', () => std({ color: '#d3d6db', metalness: .9, roughness: .3, side: T.DoubleSide })),
+    louca: () => mat('louca', () => fis({ color: '#f8f7f3', roughness: .2, clearcoat: .8, clearcoatRoughness: .15 })),
+    loucaEscura: () => mat('loucaEscura', () => fis({ color: '#1a2036', roughness: .25, clearcoat: 1, clearcoatRoughness: .1 })),
+    ardosia: () => mat('ardosia', () => std({ map: rep(X.ardosia(), 1, 1), bumpMap: rep(X.ardosia(), 1, 1), bumpScale: .6, roughness: .85, side: T.FrontSide })),
+    madeira: () => mat('madeira', () => std({ map: rep(X.madeira(), 1, 1), bumpMap: rep(X.madeira(), 1, 1), bumpScale: .3, roughness: .7 })),
+    arroz: (rx = 1, ry = 1) => mat('arroz' + rx + ry, () => std({ map: rep(X.arroz(), rx, ry), bumpMap: rep(X.arroz(), rx, ry), bumpScale: .8, roughness: .8 })),
+    grao: () => mat('grao', () => fis({ color: '#ffffff', roughness: .42, clearcoat: .25, side: T.FrontSide })),
+    gergelim: () => mat('gergelim', () => std({ color: '#ffffff', roughness: .45, side: T.FrontSide })),
+    nori: () => mat('nori', () => std({ map: rep(X.nori(), 3, 2), bumpMap: rep(X.nori(), 3, 2), bumpScale: .9, roughness: .72 })),
+    salmao: () => mat('salmao', () => fis({ map: X.salmao(), roughness: .32, clearcoat: .55, clearcoatRoughness: .3 })),
+    atum: () => mat('atum', () => fis({ map: X.atum(), roughness: .3, clearcoat: .6, clearcoatRoughness: .25 })),
+    cream: () => mat('cream', () => fis({ color: '#fbf8ee', roughness: .38, clearcoat: .3 })),
+    aluminio: () => mat('aluminio', () => std({ map: rep(X.aluminio(), 3, 1), bumpMap: rep(X.ruido(), 3, 2), bumpScale: .4, color: '#e9ebef', metalness: .7, roughness: .5 })),
     ouro: () => mat('ouro', () => std({ color: '#c9973a', metalness: 1, roughness: .28 })),
     marinho: () => mat('marinho', () => std({ color: '#0b1530', roughness: .3, metalness: .15 })),
-    verde: () => mat('verde', () => std({ color: '#3f8a2c', roughness: .6 })),
-    fritas: () => mat('fritas', () => std({ color: '#ffffff', roughness: .65 }))
+    fritura: () => mat('fritura', () => std({ color: '#ffffff', vertexColors: true, roughness: .55, bumpMap: rep(X.ruido(), 2, 2), bumpScale: .4 }))
   };
 
-  /* ---------- peças básicas ---------- */
+  /* ---------- ferramentas de modelagem ---------- */
   const malha = (geo, m) => new T.Mesh(geo, m);
-  const torno = (pts, m, seg = 64) => malha(new T.LatheGeometry(pts.map(p => new T.Vector2(p[0], p[1])), seg), m);
+  const add = (g, o, x = 0, y = 0, z = 0) => { o.position.x += x; o.position.y += y; o.position.z += z; g.add(o); return o; };
+  const mtx = (x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => new T.Matrix4().compose(V3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz)), typeof s === 'number' ? V3(s, s, s) : s);
+
+  /* desloca cada vértice por uma função da posição (vértices repetidos andam juntos, sem rachaduras) */
+  function costura(geo) {
+    const p = geo.attributes.position, n = geo.attributes.normal, mapa = new Map();
+    for (let i = 0; i < p.count; i++) { const k = Math.round(p.getX(i) * 1e4) + ',' + Math.round(p.getY(i) * 1e4) + ',' + Math.round(p.getZ(i) * 1e4); (mapa.get(k) || mapa.set(k, []).get(k)).push(i); }
+    const a = V3(), b = V3();
+    mapa.forEach(lista => {
+      if (lista.length < 2) return;
+      lista.forEach(i => { a.fromBufferAttribute(n, i); const soma = V3(); lista.forEach(j => { b.fromBufferAttribute(n, j); if (a.dot(b) > .6) soma.add(b); }); soma.normalize(); n.setXYZ(i, soma.x, soma.y, soma.z); });
+    });
+    n.needsUpdate = true; return geo;
+  }
+  function deformar(geo, f) { const p = geo.attributes.position, v = V3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); f(v, i); p.setXYZ(i, v.x, v.y, v.z); } geo.computeVertexNormals(); return costura(geo); }
+  /* superfície paramétrica u,v ∈ [0,1] */
+  function superficie(nu, nv, f) {
+    const pos = [], uv = [], idx = [], p = V3();
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const u = i / nu, v = j / nv; f(u, v, p); pos.push(p.x, p.y, p.z); uv.push(u, v); }
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return costura(g);
+  }
+  /* caixa com cantos arredondados (normais suaves) */
+  function caixaArred(w, h, d, r, s = 5) {
+    r = Math.min(r, w / 2, h / 2, d / 2) * .999;
+    const g = new T.BoxGeometry(w, h, d, s * 2, s * 2, s * 2), p = g.attributes.position, n = g.attributes.normal;
+    const lim = V3(w / 2 - r, h / 2 - r, d / 2 - r), neg = lim.clone().negate(), v = V3(), c = V3(), dir = V3();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i); c.copy(v).clamp(neg, lim); dir.subVectors(v, c);
+      if (dir.lengthSq() < 1e-12) dir.fromBufferAttribute(n, i); dir.normalize();
+      p.setXYZ(i, c.x + dir.x * r, c.y + dir.y * r, c.z + dir.z * r); n.setXYZ(i, dir.x, dir.y, dir.z);
+    }
+    return g;
+  }
+  const torno = (pts, segs = 96) => new T.LatheGeometry(pts.map(p => new T.Vector2(p[0], p[1])), segs);
+  /* coordenadas de textura vistas de cima (para pizza, queijo, ovo) */
+  function uvPlanar(geo, raio, cx = 0, cz = 0) { const p = geo.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[i * 2] = (p.getX(i) - cx) / (2 * raio) + .5; uv[i * 2 + 1] = .5 - (p.getZ(i) - cz) / (2 * raio); } geo.setAttribute('uv', new T.BufferAttribute(uv, 2)); return geo; }
+  /* cor por vértice */
+  function coresVertice(geo, f) { const p = geo.attributes.position, c = new Float32Array(p.count * 3), v = V3(), col = new T.Color(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); f(v, col); c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; } geo.setAttribute('color', new T.BufferAttribute(c, 3)); return geo; }
+
+  /* sorteia pontos sobre a superfície de uma geometria, proporcional à área */
+  function amostrador(geo) {
+    const pos = geo.attributes.position, nor = geo.attributes.normal, idx = geo.index, n = idx ? idx.count / 3 : pos.count / 3;
+    const tri = new Uint32Array(n * 3), ac = new Float64Array(n); let tot = 0;
+    const a = V3(), b = V3(), c = V3(), t1 = V3(), t2 = V3();
+    for (let i = 0; i < n; i++) {
+      const ia = idx ? idx.getX(i * 3) : i * 3, ib = idx ? idx.getX(i * 3 + 1) : i * 3 + 1, ic = idx ? idx.getX(i * 3 + 2) : i * 3 + 2;
+      tri[i * 3] = ia; tri[i * 3 + 1] = ib; tri[i * 3 + 2] = ic;
+      a.fromBufferAttribute(pos, ia); b.fromBufferAttribute(pos, ib); c.fromBufferAttribute(pos, ic);
+      tot += t1.subVectors(b, a).cross(t2.subVectors(c, a)).length() / 2; ac[i] = tot;
+    }
+    return (P, N) => {
+      const r = R() * tot; let lo = 0, hi = n - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (ac[m] < r) lo = m + 1; else hi = m; }
+      const ia = tri[lo * 3], ib = tri[lo * 3 + 1], ic = tri[lo * 3 + 2]; let u = R(), v = R(); if (u + v > 1) { u = 1 - u; v = 1 - v; } const w = 1 - u - v;
+      P.set(0, 0, 0).addScaledVector(a.fromBufferAttribute(pos, ia), w).addScaledVector(b.fromBufferAttribute(pos, ib), u).addScaledVector(c.fromBufferAttribute(pos, ic), v);
+      N.set(0, 0, 0).addScaledVector(a.fromBufferAttribute(nor, ia), w).addScaledVector(b.fromBufferAttribute(nor, ib), u).addScaledVector(c.fromBufferAttribute(nor, ic), v).normalize();
+    };
+  }
+  /* junta muitas peças pequenas iguais (grãos, sementes, ervas) numa só malha instanciada */
+  function coletor(geo, m) {
+    const ms = [], cs = [], d = new T.Object3D();
+    return {
+      add(pos, quat, esc, cor) { d.position.copy(pos); d.quaternion.copy(quat); d.scale.copy(esc); d.updateMatrix(); ms.push(d.matrix.clone()); cs.push(cor || '#ffffff'); },
+      malha() {
+        const im = new T.InstancedMesh(geo, m, Math.max(ms.length, 1)); const c = new T.Color();
+        ms.forEach((mm, i) => { im.setMatrixAt(i, mm); im.setColorAt(i, c.set(cs[i])); });
+        if (!ms.length) im.count = 0;
+        if (im.instanceColor) im.instanceColor.needsUpdate = true; im.frustumCulled = false; im.userData.instancias = true; return im;
+      }
+    };
+  }
+  const QT = new T.Quaternion(), QT2 = new T.Quaternion(), QT3 = new T.Quaternion(), EU = new T.Euler();
+  /* espalha n peças sobre a superfície: deitadas na superfície, girando à vontade */
+  function espalhar(geo, n, col, { filtro, alt = .5, tam, cor, incl = .35 }) {
+    const am = amostrador(geo), P = V3(), N = V3(), E = V3(); let ok = 0, t = 0;
+    while (ok < n && t < n * 12) {
+      t++; am(P, N); if (filtro && !filtro(P, N)) continue;
+      QT.setFromUnitVectors(Y, N); QT2.setFromAxisAngle(Y, R() * TAU); QT3.setFromEuler(EU.set(rs(-incl, incl), 0, rs(-incl, incl)));
+      QT.multiply(QT2).multiply(QT3);
+      const s = tam(); E.set(s[0], s[1], s[2]);
+      col.add(P.clone().addScaledVector(N, s[1] * alt), QT, E, typeof cor === 'function' ? cor() : cor); ok++;
+    }
+  }
+  const GRAO = new T.SphereGeometry(1, 9, 6);
+  const CORES_ARROZ = ['#fbfaf5', '#f6f3ea', '#efeadf', '#fffdf8', '#f3efe5'];
+  const corArroz = () => esc(CORES_ARROZ);
+  const tamGrao = (k = 1) => () => [.031 * k * rs(.85, 1.15), .0125 * k, .015 * k * rs(.9, 1.1)];
+  const tamGergelim = () => [.013, .0045, .0085];
+  const corGergelim = () => R() < .8 ? esc(['#ecdaa8', '#e3cb90', '#f1e2b8']) : '#2a231f';
+  const nGraos = (geo, dens) => { const am = geo.boundingSphere || (geo.computeBoundingSphere(), geo.boundingSphere); return Math.round(dens * am.radius * am.radius); };
+  void nGraos;
+
+  /* ---------- peças de apoio ---------- */
   function prato(r = 1.05) {
-    return torno([[0, 0], [r * .6, 0], [r * .64, .015], [r * .7, .03], [r * .93, .07], [r, .095], [r * .985, .108], [r * .92, .088], [r * .66, .042], [0, .042]], M.louca(), 72);
+    const pts = []; const perfil = [[0, .042], [r * .6, .042], [r * .66, .046], [r * .72, .06], [r * .86, .09], [r * .95, .108], [r, .112], [r * .995, .1], [r * .94, .088], [r * .74, .036], [r * .68, .012], [r * .62, 0], [0, 0]];
+    perfil.forEach(p => pts.push(p));
+    const geo = new T.LatheGeometry(new T.SplineCurve(pts.map(p => new T.Vector2(p[0], p[1]))).getPoints(80), 128);
+    return malha(geo, M.louca());
   }
-  function tigela(r = .82, h = .42) {
-    return torno([[0, 0], [r * .5, 0], [r * .55, .03], [r * .85, h * .55], [r, h], [r * .97, h + .02], [r * .82, h * .55], [r * .48, .06], [0, .06]], M.louca(), 72);
+  function tigela(r = .82, h = .42, m = M.louca()) {
+    const perfil = [[0, .06], [r * .45, .06], [r * .7, h * .4], [r * .92, h * .85], [r, h], [r * .985, h + .012], [r * .97, h * .98], [r * .9, h * .78], [r * .68, h * .3], [r * .55, .03], [r * .5, 0], [0, 0]];
+    return malha(new T.LatheGeometry(new T.SplineCurve(perfil.map(p => new T.Vector2(p[0], p[1]))).getPoints(80), 128), m);
   }
-  function tabua(w, d, h, m) { const geo = new T.BoxGeometry(w, h, d); const o = malha(geo, m); o.position.y = h / 2; return o; }
-  function tabuaRedonda(r, h = .07, m = M.madeira()) { const o = malha(new T.CylinderGeometry(r, r, h, 72), m); o.position.y = h / 2; return o; }
-  function formaBolha(rx, rz, onda = .12, fase = 0, n = 48) {
+  function tabua(w, d, h, m) { const geo = caixaArred(w, h, d, .025, 4); geo.translate(0, h / 2, 0); return malha(geo, m); }
+  function tabuaRedonda(r, h = .07, m = M.madeira()) {
+    const geo = torno([[0, 0], [r - .03, 0], [r - .006, .008], [r, h * .5], [r - .006, h - .008], [r - .03, h], [0, h]], 128);
+    uvPlanar(geo, r); return malha(geo, m);
+  }
+  /* contorno orgânico para carnes e claras */
+  function formaOrganica(rx, rz, onda = .12, fase = 0, n = 96) {
     const s = new T.Shape();
-    for (let i = 0; i <= n; i++) { const a = i / n * PI * 2; const k = 1 + onda * Math.sin(3 * a + fase) + onda * .5 * Math.sin(5 * a + fase * 2); const x = Math.cos(a) * rx * k, y = Math.sin(a) * rz * k; i ? s.lineTo(x, y) : s.moveTo(x, y); }
+    for (let i = 0; i <= n; i++) { const a = i / n * TAU; const k = 1 + onda * fbm(Math.cos(a) * 1.4 + fase, Math.sin(a) * 1.4, fase, 3) * 1.6; const x = Math.cos(a) * rx * k, y = Math.sin(a) * rz * k; i ? s.lineTo(x, y) : s.moveTo(x, y); }
     return s;
   }
-  function bolha(rx, rz, alt, m, onda, fase) {
-    const geo = new T.ExtrudeGeometry(formaBolha(rx, rz, onda, fase), { depth: alt, bevelEnabled: true, bevelThickness: alt * .6, bevelSize: Math.min(rx, rz) * .12, bevelSegments: 4, curveSegments: 32 });
-    geo.rotateX(-PI / 2); return malha(geo, m);
+  function pedacoCarne(rx, rz, h, m, fase = 0, rugos = .012) {
+    const geo = new T.ExtrudeGeometry(formaOrganica(rx, rz, .1, fase), { depth: h, bevelEnabled: true, bevelThickness: h * .55, bevelSize: Math.min(rx, rz) * .1, bevelSegments: 5, curveSegments: 96, steps: 2 });
+    geo.rotateX(-PI / 2);
+    deformar(geo, v => { const k = fbm(v.x * 7 + fase, v.y * 7, v.z * 7, 4); v.y += rugos * k + (v.y > h * .3 ? .5 * rugos * Math.sin(v.x * 30) * .3 : 0); v.x *= 1 + .02 * k; v.z *= 1 + .02 * k; });
+    uvPlanar(geo, Math.max(rx, rz) * 1.2);
+    return malha(geo, m);
   }
-  function monte(rx, ry, rz, m) { const o = malha(new T.SphereGeometry(1, 40, 20, 0, PI * 2, 0, PI / 2), m); o.scale.set(rx, ry, rz); return o; }
-  function instancias(geo, m, n, f) {
-    const im = new T.InstancedMesh(geo, m, n); const d = new T.Object3D(); const cor = new T.Color();
-    for (let i = 0; i < n; i++) { d.position.set(0, 0, 0); d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1); const c = f(i, d); d.updateMatrix(); im.setMatrixAt(i, d.matrix); if (c) im.setColorAt(i, cor.set(c)); }
-    if (im.instanceColor) im.instanceColor.needsUpdate = true; return im;
+  /* rodelas de cebola, arcos translúcidos */
+  function cebolas(g, n, cx, cy, cz, esp, raio = [.05, .1], cor = '#efdcc3') {
+    const m = mat('cebola-' + cor, () => fis({ color: cor, roughness: .3, transparent: true, opacity: .72, clearcoat: .5 }));
+    for (let i = 0; i < n; i++) { const o = malha(new T.TorusGeometry(rs(raio[0], raio[1]), .011, 10, 40, rs(2.2, 5.6)), m); o.rotation.set(PI / 2 + rs(-.35, .35), rs(-.3, .3), R() * TAU); add(g, o, cx + rs(-esp[0], esp[0]), cy + rs(0, .03), cz + rs(-esp[1], esp[1])); }
   }
-  const add = (g, o, x = 0, y = 0, z = 0) => { o.position.x += x; o.position.y += y; o.position.z += z; g.add(o); return o; };
-  function wasabiGengibre(g, x, z) {
-    const w = add(g, malha(new T.IcosahedronGeometry(.11, 2), std({ color: '#8dba3c', roughness: .8 })), x, .1, z - .2); w.scale.set(1, .7, 1.1);
-    for (let i = 0; i < 4; i++) { const p = add(g, malha(new T.SphereGeometry(.13, 20, 10, 0, PI * 2, 0, PI / 3), std({ color: '#f3b2a6', roughness: .5, side: T.DoubleSide })), x + rs(-.04, .04), .08 + i * .02, z + .16 + rs(-.03, .03)); p.scale.set(1, .5, .7); p.rotation.set(rs(-.4, .4), R() * PI, rs(-.3, .3)); }
+  function salsinha(g, n, cx, cy, cz, esp) {
+    const c = coletor(new T.BoxGeometry(1, 1, 1), mat('erva', () => std({ roughness: .6 })));
+    for (let i = 0; i < n; i++) c.add(V3(cx + rs(-esp, esp), cy, cz + rs(-esp, esp)), new T.Quaternion().setFromEuler(new T.Euler(rs(-.4, .4), R() * TAU, rs(-.4, .4))), V3(rs(.012, .022), .004, rs(.01, .02)), esc(['#3d7f2a', '#2f6a20', '#4f9334']));
+    g.add(c.malha());
+  }
+  function wasabiGengibre(g, x, z, base) {
+    const wg = new T.SphereGeometry(.11, 48, 24);
+    deformar(wg, v => { const r = Math.hypot(v.x, v.z); v.y = v.y > 0 ? v.y * .75 + .07 * Math.max(0, 1 - r / .06) ** 2 : v.y * .25; const k = fbm(v.x * 18, v.y * 18, v.z * 18); v.x *= 1 + .1 * k; v.z *= 1 + .1 * k; v.y += .01 * k; });
+    add(g, malha(wg, mat('wasabi', () => std({ color: '#93bd45', roughness: .75, bumpMap: rep(X.ruido(), 3, 3), bumpScale: 1.2 }))), x, base + .025, z - .2);
+    const mg = mat('gari', () => fis({ color: '#f4b8ac', roughness: .3, transparent: true, opacity: .88, clearcoat: .7 }));
+    for (let i = 0; i < 7; i++) {
+      const fase = R() * 10;
+      const pg = superficie(18, 10, (u, v, p) => { const xx = (u - .5) * .16, zz = (v - .5) * .2 * (1 - .3 * Math.abs(u - .5)); p.set(xx, .25 * xx * xx * 8 + .02 * Math.sin(v * PI) + .008 * fbm(u * 4 + fase, v * 4, 1), zz); });
+      const o = malha(pg, mg); o.rotation.set(rs(-.7, .2), i * .9 + rs(-.2, .2), rs(-.5, .5)); add(g, o, x + rs(-.04, .04), base + .03 + i * .012, z + .16 + rs(-.04, .04));
+    }
+  }
+  function graosDeArroz(geo, n, col, filtro, k = 1) { espalhar(geo, n, col, { filtro, alt: .45, tam: tamGrao(k), cor: corArroz, incl: .45 }); }
+  function monteArroz(g, col, rx, ry, rz, x, y, z, dens = 900, fase = 0) {
+    const geo = new T.SphereGeometry(1, 64, 32, 0, TAU, 0, PI / 2);
+    deformar(geo, v => { const k = fbm(v.x * 2.2 + fase, v.y * 2.2, v.z * 2.2 + fase, 4); v.x *= rx * (1 + .1 * k); v.z *= rz * (1 + .1 * k); v.y *= ry * (1 + .14 * k); });
+    geo.translate(x, y, z);
+    g.add(malha(geo, M.arroz(3, 2)));
+    graosDeArroz(geo, Math.round(dens * rx * rz * 4), col, (P, N) => N.y > .05);
+    return geo;
   }
 
   /* ---------- pratos ---------- */
-  function pecaRolo(r, h, lado, corte) {
-    const geo = new T.CylinderGeometry(r, r, h, 40);
-    return malha(geo, [lado, corte, corte]);
-  }
   const PRATOS = {
     uramaki() {
-      const g = new T.Group();
-      add(g, tabua(2.3, 1.35, .08, M.ardosia()));
-      const lado = mat('uraLado', () => std({ map: rep(X.arrozGergelim(), 3, 1), roughness: .8 }));
-      const corte = mat('uraCorte', () => std({ map: X.corteUramaki(), roughness: .55 }));
+      const g = new T.Group(), H = .07;
+      add(g, tabua(2.3, 1.35, H, M.ardosia()));
+      const graos = coletor(GRAO, M.grao()), gerg = coletor(GRAO, M.gergelim());
+      const lado = mat('uraLado', () => std({ map: rep(X.arroz(), 3, 1), bumpMap: rep(X.arroz(), 3, 1), bumpScale: .8, roughness: .8 }));
+      const corte = mat('uraCorte', () => std({ map: X.corteUramaki(), bumpMap: X.corteUramaki(), bumpScale: .6, roughness: .62 }));
+      const noriAnel = mat('noriAnel', () => std({ color: '#141d16', roughness: .7 }));
       for (let i = 0; i < 8; i++) {
-        const p = pecaRolo(.2, .17, lado, corte); const row = i % 2, col = (i / 2) | 0;
-        p.rotation.set(rs(-.06, .06), R() * PI * 2, rs(-.06, .06));
-        add(g, p, -.78 + col * .43, .08 + .085, (row ? .24 : -.24) + rs(-.02, .02));
+        const r = .2, h = .17, o = rs(0, 60);
+        const geo = new T.CylinderGeometry(r, r, h, 64, 6);
+        deformar(geo, v => { const k = 1 + .05 * fbm(v.x * 8 + o, v.y * 8, v.z * 8 + o); v.x *= k; v.z *= k; v.y += .007 * fbm(v.x * 14 + o, 3, v.z * 14); });
+        const m = mtx(-.78 + ((i / 2) | 0) * .43 + rs(-.02, .02), H + h / 2, (i % 2 ? .24 : -.24) + rs(-.02, .02), rs(-.09, .09), R() * TAU, rs(-.09, .09));
+        const mi = m.clone().invert();
+        geo.applyMatrix4(m); g.add(malha(geo, [lado, corte, lado]));
+        const anel = new T.CylinderGeometry(.123, .123, h + .004, 48, 1, true); anel.applyMatrix4(m); g.add(malha(anel, noriAnel));
+        const s = caixaArred(.085, .024, .13, .009); s.applyMatrix4(mtx(-.026, h / 2 + .003, 0, 0, 0, 0)); s.applyMatrix4(m); g.add(malha(s, M.salmao()));
+        const c = caixaArred(.05, .022, .12, .01); c.applyMatrix4(mtx(.044, h / 2 + .002, 0)); c.applyMatrix4(m); g.add(malha(c, M.cream()));
+        const lp = V3(), ln = V3();
+        const local = (P, N) => { lp.copy(P).applyMatrix4(mi); ln.copy(N).transformDirection(mi); };
+        graosDeArroz(geo, 190, graos, (P, N) => { local(P, N); return ln.y < -.6 ? false : ln.y > .6 ? Math.hypot(lp.x, lp.z) > .135 : true; });
+        espalhar(geo, 55, gerg, { filtro: (P, N) => { local(P, N); return Math.abs(ln.y) < .6 || (ln.y > .6 && Math.hypot(lp.x, lp.z) > .15); }, alt: .7, tam: tamGergelim, cor: corGergelim });
       }
-      wasabiGengibre(g, .9, 0);
+      g.add(graos.malha()); g.add(gerg.malha());
+      wasabiGengibre(g, .9, 0, H);
       return g;
     },
     hossomaki() {
-      const g = new T.Group();
-      add(g, tabua(2.1, 1.2, .08, M.ardosia()));
-      const lado = mat('hosLado', () => std({ map: rep(X.nori(), 3, 1), roughness: .75 }));
+      const g = new T.Group(), H = .07;
+      add(g, tabua(2.1, 1.2, H, M.ardosia()));
+      const graos = coletor(GRAO, M.grao());
+      const lado = mat('hosLado', () => std({ map: rep(X.nori(), 3, 1), bumpMap: rep(X.nori(), 3, 1), bumpScale: 1, roughness: .72 }));
       const corte = mat('hosCorte', () => std({ map: X.corteHosso(), roughness: .6 }));
-      for (let i = 0; i < 8; i++) { const p = pecaRolo(.14, .2, lado, corte); p.rotation.y = R() * PI; add(g, p, -.75 + (i % 4) * .34, .18, i < 4 ? -.2 : .2); }
-      wasabiGengibre(g, .78, 0);
+      const casca = mat('pepinoCasca', () => fis({ color: '#2f6b22', roughness: .35, clearcoat: .5 }));
+      const polpa = mat('pepinoPolpa', () => fis({ color: '#cfe8a2', roughness: .3, clearcoat: .5, transparent: true, opacity: .95 }));
+      for (let i = 0; i < 8; i++) {
+        const r = .14, h = .2, o = rs(0, 60);
+        const geo = new T.CylinderGeometry(r, r, h, 56, 6);
+        deformar(geo, v => { const k = 1 + .035 * fbm(v.x * 9 + o, v.y * 6, v.z * 9); v.x *= k; v.z *= k; });
+        const m = mtx(-.75 + (i % 4) * .34, H + h / 2, i < 4 ? -.2 : .2, rs(-.05, .05), R() * TAU, rs(-.05, .05)); const mi = m.clone().invert();
+        geo.applyMatrix4(m); g.add(malha(geo, [lado, corte, lado]));
+        const p1 = caixaArred(.064, h + .006, .064, .012); p1.applyMatrix4(m); g.add(malha(p1, casca));
+        const p2 = caixaArred(.046, h + .012, .046, .01); p2.applyMatrix4(m); g.add(malha(p2, polpa));
+        const lp = V3(), ln = V3();
+        graosDeArroz(geo, 55, graos, (P, N) => { lp.copy(P).applyMatrix4(mi); ln.copy(N).transformDirection(mi); const d = Math.hypot(lp.x, lp.z); return ln.y > .6 && d < .125 && (Math.abs(lp.x) > .045 || Math.abs(lp.z) > .045); }, .85);
+      }
+      g.add(graos.malha());
+      wasabiGengibre(g, .78, 0, H);
       return g;
     },
     temaki() {
-      const g = new T.Group();
-      add(g, tabua(1.5, 1.2, .08, M.ardosia()));
-      const suporte = add(g, malha(new T.CylinderGeometry(.34, .4, .22, 40), M.madeira()), 0, .19, 0);
-      void suporte;
+      const g = new T.Group(), Hb = .07;
+      add(g, tabua(1.5, 1.2, Hb, M.ardosia()));
+      // suporte de madeira
+      const sup = torno([[0, 0], [.36, 0], [.4, .015], [.41, .05], [.36, .2], [.34, .215], [.2, .215], [.12, .08], [0, .08]], 96);
+      add(g, malha(sup, mat('laca', () => fis({ color: '#1d120c', roughness: .25, clearcoat: 1, clearcoatRoughness: .1 }))), 0, Hb, 0);
       const cone = new T.Group();
-      const h = 1.15, r = .42;
-      const casca = malha(new T.ConeGeometry(r, h, 48, 1, true), M.nori()); casca.rotation.x = PI; cone.add(casca);
-      const aba = malha(new T.ConeGeometry(r * 1.05, h * .92, 48, 1, true, 0, 2.6), M.nori()); aba.rotation.x = PI; aba.position.y = -h * .04; cone.add(aba);
-      const topo = h / 2;
-      const arroz = monte(.38, .22, .38, M.arroz(2, 1)); arroz.position.y = topo - .04; cone.add(arroz);
-      for (let i = 0; i < 10; i++) { const c = malha(new T.BoxGeometry(.13, .1, .12), M.salmao()); c.position.set(rs(-.2, .2), topo + rs(.1, .2), rs(-.18, .18)); c.rotation.set(R(), R() * 3, R()); cone.add(c); }
-      for (let i = 0; i < 3; i++) { const b = malha(new T.SphereGeometry(.09, 20, 12), M.cream()); b.scale.set(1, .6, 1); b.position.set(rs(-.15, .15), topo + .14, rs(-.15, .15)); cone.add(b); }
-      for (let i = 0; i < 14; i++) { const c = malha(new T.CylinderGeometry(.014, .014, .05, 8), std({ color: '#4f9a2e', roughness: .6 })); c.position.set(rs(-.22, .22), topo + rs(.16, .26), rs(-.2, .2)); c.rotation.set(R() * 3, 0, R() * 3); cone.add(c); }
-      cone.position.y = .3 + h / 2 - .1; cone.rotation.z = .22; cone.rotation.x = -.12;
+      const H = 1.15, Rt = .42, voltas = 1.2;
+      const ng = superficie(160, 60, (u, v, p) => {
+        const th = u * voltas * TAU, topo = H * (.74 + .26 * Math.cos(th)), y = v * topo;
+        const extra = th > TAU ? .01 + .004 * (th - TAU) : 0;
+        const rr = (Rt * y / H + extra * Math.min(1, v * 6)) * (1 + .035 * fbm(Math.cos(th) * 2.5, y * 6, Math.sin(th) * 2.5));
+        p.set(Math.cos(th) * rr, y + .012 * fbm(th * 2, v * 9, 1) * v, Math.sin(th) * rr);
+      });
+      cone.add(malha(ng, M.nori()));
+      const graos = coletor(GRAO, M.grao()), gerg = coletor(GRAO, M.gergelim());
+      const arrozTopo = monteArroz(cone, graos, .29, .2, .29, -.03, H * .7, 0, 620, 3);
+      // salmão em cubos
+      for (let i = 0; i < 15; i++) {
+        const geo = caixaArred(rs(.09, .13), rs(.07, .1), rs(.09, .12), .02, 3);
+        deformar(geo, v => { v.x += .006 * fbm(v.x * 20, v.y * 20, v.z * 20 + i); v.y += .006 * fbm(v.x * 20 + 5, v.y * 20, v.z * 20); });
+        geo.applyMatrix4(mtx(rs(-.24, .12), H * .7 + .17 + rs(-.03, .11), rs(-.2, .2), R() * 3, R() * 3, R() * 3));
+        cone.add(malha(geo, M.salmao()));
+      }
+      // cream cheese
+      for (let i = 0; i < 4; i++) { const geo = new T.SphereGeometry(.09, 40, 20); deformar(geo, v => { v.y *= .6; const k = fbm(v.x * 22 + i, v.y * 22, v.z * 22); v.x *= 1 + .18 * k; v.z *= 1 + .18 * k; v.y += .01 * k; }); geo.translate(rs(-.2, .08), H * .7 + .2 + rs(0, .05), rs(-.15, .15)); cone.add(malha(geo, M.cream())); }
+      // cebolinha em anéis e talos
+      const anel = coletor(new T.CylinderGeometry(1, 1, 1, 14, 1, true), mat('cebolinha', () => fis({ color: '#ffffff', roughness: .35, clearcoat: .4 })));
+      for (let i = 0; i < 46; i++) anel.add(V3(rs(-.26, .14), H * .7 + rs(.24, .34), rs(-.22, .22)), new T.Quaternion().setFromEuler(new T.Euler(R() * 3, R() * 3, R() * 3)), V3(.018, .012, .018), esc(['#4f9c2f', '#62ad3a', '#3e8a26', '#7cc24c']));
+      cone.add(anel.malha());
+      for (let i = 0; i < 2; i++) { const t = malha(new T.CylinderGeometry(.008, .009, .3, 12, 1, true), mat('talo', () => fis({ color: '#4c9a2c', roughness: .35, clearcoat: .4 }))); t.rotation.set(rs(-.5, .5), 0, rs(-.9, -.3) * (i % 2 ? 1 : -1)); add(cone, t, rs(-.1, .05), H * .7 + .36, rs(-.1, .1)); }
+      espalhar(arrozTopo, 90, gerg, { filtro: (P, N) => N.y > .3, alt: .8, tam: tamGergelim, cor: corGergelim });
+      cone.add(graos.malha()); cone.add(gerg.malha());
+      cone.position.set(0, Hb + .17, 0); cone.rotation.set(-.22, PI / 2 + .35, 0);
       g.add(cone);
-      wasabiGengibre(g, .55, .25);
+      wasabiGengibre(g, .55, .3, Hb);
       return g;
     },
     sashimi() {
       const g = new T.Group();
-      const s = new T.Shape(); const w = 1.1, d = .68, rr = .18;
+      const s = new T.Shape(); const w = 1.1, d = .68, rr = .2;
       s.moveTo(-w + rr, -d); s.lineTo(w - rr, -d); s.quadraticCurveTo(w, -d, w, -d + rr); s.lineTo(w, d - rr); s.quadraticCurveTo(w, d, w - rr, d); s.lineTo(-w + rr, d); s.quadraticCurveTo(-w, d, -w, d - rr); s.lineTo(-w, -d + rr); s.quadraticCurveTo(-w, -d, -w + rr, -d);
-      const pg = new T.ExtrudeGeometry(s, { depth: .05, bevelEnabled: true, bevelThickness: .02, bevelSize: .03, bevelSegments: 3 }); pg.rotateX(-PI / 2);
-      add(g, malha(pg, mat('loucaEscura', () => std({ color: '#1c2238', roughness: .25 }))), 0, .02, 0);
-      add(g, instancias(new T.CylinderGeometry(.008, .008, .45, 5), std({ color: '#f4f4ee', roughness: .5 }), 220, (i, o) => { o.position.set(rs(-.75, .45), .09 + R() * .08, rs(-.32, .32)); o.rotation.set(PI / 2 + rs(-.3, .3), 0, rs(-1, 1)); }));
-      const folha = new T.Shape(); folha.moveTo(0, 0); folha.quadraticCurveTo(.3, .22, .7, 0); folha.quadraticCurveTo(.3, -.22, 0, 0);
-      const fg = new T.ShapeGeometry(folha, 16); fg.rotateX(-PI / 2);
-      const f1 = add(g, malha(fg, std({ color: '#3b7d2b', roughness: .55, side: T.DoubleSide })), -.55, .17, -.05); f1.rotation.y = .3;
+      const pg = new T.ExtrudeGeometry(s, { depth: .04, bevelEnabled: true, bevelThickness: .03, bevelSize: .04, bevelSegments: 6, curveSegments: 24 }); pg.rotateX(-PI / 2);
+      add(g, malha(pg, M.loucaEscura()), 0, .03, 0);
+      // nabo ralado (cama de daikon)
+      const nabo = coletor(new T.CylinderGeometry(1, 1, 1, 5), mat('nabo', () => fis({ color: '#ffffff', roughness: .35, transparent: true, opacity: .92 })));
+      for (let i = 0; i < 520; i++) nabo.add(V3(rs(-.78, .5), .1 + R() * .1, rs(-.36, .36)), new T.Quaternion().setFromEuler(new T.Euler(PI / 2 + rs(-.4, .4), 0, rs(-1.2, 1.2))), V3(.006, rs(.25, .5), .006), esc(['#fbfbf5', '#f1f3ea', '#ffffff']));
+      g.add(nabo.malha());
+      // folha de shissô
+      const folhaMat = mat('shiso', () => fis({ map: X.folha('#3c7d2a'), roughness: .4, clearcoat: .4 }));
+      const fg = superficie(30, 14, (u, v, p) => { const larg = Math.sin(u * PI) ** .8 * .28 * (1 + .06 * Math.sin(u * 60)); const vv = (v - .5) * 2; p.set(u * .8, .07 * Math.abs(vv) + .04 * Math.sin(u * PI), vv * larg); });
+      const f1 = add(g, malha(fg, folhaMat), -.62, .16, -.02); f1.rotation.y = .25;
+      // fatias de salmão, uma encostada na outra
       for (let row = 0; row < 2; row++) for (let i = 0; i < 5; i++) {
-        const fat = malha(new T.BoxGeometry(.22, .08, .52, 1, 1, 1), M.salmao());
-        fat.rotation.set(0, row ? .08 : -.08, -.62);
-        add(g, fat, -.45 + i * .15, .2, row ? .2 : -.2);
+        const geo = caixaArred(.21, .08, .5, .025, 4);
+        deformar(geo, v => { v.y += .05 * (1 - (v.z / .25) ** 2) * 0; v.x += .03 * (v.z / .25) ** 2; v.y += .006 * fbm(v.x * 20, v.y * 20, v.z * 20 + i + row * 7); });
+        geo.applyMatrix4(mtx(-.42 + i * .15, .23, row ? .19 : -.19, 0, row ? .08 : -.08, -.62));
+        g.add(malha(geo, M.salmao()));
       }
-      wasabiGengibre(g, .82, 0);
+      wasabiGengibre(g, .82, 0, .07);
       return g;
     },
     niguiri() {
-      const g = new T.Group();
-      add(g, tabua(1.7, 1.05, .08, M.ardosia()));
+      const g = new T.Group(), H = .07;
+      add(g, tabua(1.7, 1.05, H, M.ardosia()));
+      const graos = coletor(GRAO, M.grao());
       for (let k = 0; k < 2; k++) {
-        const p = new T.Group();
-        const a = malha(new T.CapsuleGeometry(.13, .32, 8, 20), M.arroz(1, 1)); a.rotation.z = PI / 2; a.scale.set(1, 1, .8); a.position.y = .11; p.add(a);
-        const pg = new T.BoxGeometry(.66, .05, .3, 24, 1, 6); const pos = pg.attributes.position;
-        for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i); pos.setY(i, pos.getY(i) - 1.1 * x * x - .6 * z * z); }
-        pg.computeVertexNormals();
-        const peixe = malha(pg, M.atum()); peixe.position.y = .25; p.add(peixe);
-        p.rotation.y = .45; p.position.set(k ? .32 : -.32, .08, k ? .12 : -.12); g.add(p);
+        const m = mtx(k ? .32 : -.32, H, k ? .12 : -.12, 0, .45 + rs(-.1, .1), 0);
+        const arroz = new T.SphereGeometry(1, 64, 32);
+        deformar(arroz, v => { v.x *= .29; v.z *= .135; v.y = v.y < 0 ? v.y * .04 : v.y * .125; const kk = fbm(v.x * 10 + k * 9, v.y * 10, v.z * 10, 4); v.x *= 1 + .05 * kk; v.z *= 1 + .08 * kk; v.y += .008 * kk; });
+        arroz.translate(0, .045, 0); arroz.applyMatrix4(m);
+        g.add(malha(arroz, M.arroz(2, 1)));
+        graosDeArroz(arroz, 460, graos, (P, N) => N.y > -.2, .95);
+        // fatia de atum: cantos arredondados, corte em viés e dobrada sobre o arroz
+        const p = caixaArred(.7, .055, .3, .022, 6);
+        deformar(p, v => { const t = v.x / .35; v.z *= 1 - .18 * t * t; v.x += v.z * .3; v.y -= 1.05 * v.x * v.x - .02; v.y += .004 * fbm(v.x * 25, v.y * 25, v.z * 25 + k); });
+        p.applyMatrix4(mtx(0, .19, 0)); p.applyMatrix4(m);
+        g.add(malha(p, M.atum()));
       }
-      wasabiGengibre(g, .68, .05);
+      g.add(graos.malha());
+      wasabiGengibre(g, .68, .05, H);
       return g;
     },
     pizza(tipo = 'calabresa') {
-      const g = new T.Group(); const esc = tipo === 'chocolate' ? .78 : 1;
-      add(g, tabuaRedonda(1.14 * esc));
-      const base = malha(new T.CylinderGeometry(esc, esc, .05, 80), [M.borda(), mat('topo-' + tipo, () => std({ map: X.topoPizza(tipo), roughness: tipo === 'chocolate' ? .35 : .6 })), M.borda()]);
-      add(g, base, 0, .095, 0);
-      const borda = malha(new T.TorusGeometry(esc * .955, .07 * esc, 16, 96), M.borda()); borda.rotation.x = PI / 2; add(g, borda, 0, .125, 0);
-      const y = .122; const ocupado = [];
-      const lugar = (rmax, dmin) => { for (let t = 0; t < 40; t++) { const a = R() * PI * 2, r = Math.sqrt(R()) * rmax; const p = [Math.cos(a) * r, Math.sin(a) * r]; if (ocupado.every(o => Math.hypot(o[0] - p[0], o[1] - p[1]) > dmin)) { ocupado.push(p); return p; } } return [rs(-rmax, rmax) * .7, rs(-rmax, rmax) * .7]; };
-      const rodela = (r, m) => malha(new T.CylinderGeometry(r, r, .025, 28), [std({ color: '#7e2a30', roughness: .5 }), m, m]);
-      const azeitonas = n => { for (let i = 0; i < n; i++) { const p = lugar(.75, .15); const o = malha(new T.TorusGeometry(.035, .02, 10, 20), std({ color: '#1d1a17', roughness: .25 })); o.rotation.x = PI / 2; add(g, o, p[0], y + .02, p[1]); } };
+      const g = new T.Group(); const E = tipo === 'chocolate' ? .78 : 1, Rp = E;
+      add(g, tabuaRedonda(1.14 * E));
+      const H0 = .07;
+      // massa com borda estufada e irregular
+      const perfil = [[0, .045], [Rp * .8, .045], [Rp * .86, .055], [Rp * .9, .085], [Rp * .94, .11], [Rp * .975, .105], [Rp * .995, .08], [Rp, .045], [Rp * .985, .012], [Rp * .95, 0], [0, 0]];
+      const base = new T.LatheGeometry(new T.SplineCurve(perfil.map(p => new T.Vector2(p[0], p[1]))).getPoints(90), 192);
+      deformar(base, v => { const r = Math.hypot(v.x, v.z); if (r > Rp * .82) { const a = Math.atan2(v.z, v.x); const k = fbm(Math.cos(a) * 3, Math.sin(a) * 3, v.y * 4, 4); const t = Math.min(1, (r - Rp * .82) / (Rp * .1)); v.y += t * (.025 * k + .012 * fbm(v.x * 14, v.y * 14, v.z * 14)); const s = 1 + t * .025 * k; v.x *= s; v.z *= s; } });
+      uvPlanar(base, Rp * 1.03);
+      const topo = mat('topo-' + tipo, () => fis({ map: X.topoPizza(tipo), bumpMap: X.topoPizza(tipo), bumpScale: .5, roughness: tipo === 'chocolate' ? .3 : .55, clearcoat: tipo === 'chocolate' ? .8 : .15 }));
+      add(g, malha(base, topo), 0, H0, 0);
+      // cobertura derretida com relevo (queijo ou chocolate)
+      const Rq = Rp * .84;
+      const cob = superficie(220, 48, (u, v, p) => { const a = u * TAU, r = v * Rq * (1 + .02 * Math.sin(a * 11)); const x = Math.cos(a) * r, z = Math.sin(a) * r; const borda = Math.max(0, (v - .88) / .12); p.set(x, .05 + .014 * Math.max(0, fbm(x * 6, 1.7, z * 6, 4)) + .006 * fbm(x * 18, 3, z * 18) - .008 * borda * borda, z); });
+      uvPlanar(cob, Rp * 1.03);
+      add(g, malha(cob, topo), 0, H0, 0);
+      const y = H0 + .065; const ocupado = [];
+      const lugar = (rmax, dmin) => { for (let t = 0; t < 60; t++) { const a = R() * TAU, r = Math.sqrt(R()) * rmax; const p = [Math.cos(a) * r, Math.sin(a) * r]; if (ocupado.every(o => Math.hypot(o[0] - p[0], o[1] - p[1]) > dmin)) { ocupado.push(p); return p; } } return [rs(-rmax, rmax) * .7, rs(-rmax, rmax) * .7]; };
+      const rodela = (r, topoM, ladoM, conc = 1.4) => { const geo = new T.CylinderGeometry(r, r * .97, .022, 40, 2); deformar(geo, v => { const d = Math.hypot(v.x, v.z) / r; v.y += conc * .02 * d * d + .003 * fbm(v.x * 30, 0, v.z * 30); }); return malha(geo, [ladoM, topoM, ladoM]); };
+      const oregano = () => { const c = coletor(new T.BoxGeometry(1, 1, 1), mat('oregano', () => std({ roughness: .8 }))); for (let i = 0; i < 380; i++) { const a = R() * TAU, r = Math.sqrt(R()) * Rq * .95; c.add(V3(Math.cos(a) * r, y + .012, Math.sin(a) * r), new T.Quaternion().setFromEuler(new T.Euler(rs(-.5, .5), R() * 3, rs(-.5, .5))), V3(rs(.008, .016), .003, rs(.006, .013)), esc(['#4e6b2a', '#3b5520', '#5e7a32', '#2f441a'])); } g.add(c.malha()); };
+      const azeitonas = (n, inteiras) => {
+        const m = mat('azeitona', () => fis({ color: '#1b1816', roughness: .2, clearcoat: 1, clearcoatRoughness: .1 }));
+        for (let i = 0; i < n; i++) { const p = lugar(.74, .16); let o; if (inteiras) { o = malha(new T.SphereGeometry(.05, 28, 16), m); o.scale.set(1, .75, 1.3); o.rotation.y = R() * 3; add(g, o, p[0], y + .03, p[1]); } else { o = malha(new T.TorusGeometry(.03, .017, 14, 28), m); o.rotation.set(PI / 2 + rs(-.15, .15), 0, R()); add(g, o, p[0], y + .012, p[1]); } }
+      };
       if (tipo === 'calabresa') {
-        const m = mat('calab', () => std({ map: X.calabresa(), roughness: .45 }));
-        for (let i = 0; i < 18; i++) { const p = lugar(.78, .2); const o = rodela(.105, m); o.rotation.set(rs(-.08, .08), R() * 3, rs(-.08, .08)); add(g, o, p[0], y + .01, p[1]); }
-        for (let i = 0; i < 12; i++) { const o = malha(new T.TorusGeometry(rs(.06, .09), .012, 8, 28), std({ color: '#efe4cf', roughness: .4, transparent: true, opacity: .85 })); o.rotation.set(PI / 2 + rs(-.2, .2), 0, R() * 3); add(g, o, rs(-.7, .7) * .9, y + .03, rs(-.7, .7) * .9); }
-        azeitonas(6);
+        const tm = mat('calab', () => fis({ map: X.calabresa(), roughness: .35, clearcoat: .5 })), lm = mat('calabLado', () => std({ color: '#5e1820', roughness: .5 }));
+        for (let i = 0; i < 20; i++) { const p = lugar(.76, .19); const o = rodela(.1, tm, lm); o.rotation.set(rs(-.1, .1), R() * 3, rs(-.1, .1)); add(g, o, p[0], y + .005, p[1]); }
+        cebolas(g, 16, 0, y + .02, 0, [.65, .65], [.05, .09], '#e6d2d4');
+        azeitonas(6); oregano();
       } else if (tipo === 'mussarela') {
-        const m = mat('tomateTopo', () => std({ map: X.tomate(), roughness: .35 }));
-        for (let i = 0; i < 7; i++) { const p = lugar(.7, .26); add(g, rodela(.12, m), p[0], y + .01, p[1]); }
-        azeitonas(7);
+        const tm = mat('tomTopo', () => fis({ map: X.tomate(), roughness: .25, clearcoat: .6 })), lm = mat('tomLado', () => fis({ color: '#c62b22', roughness: .3, clearcoat: .6 }));
+        for (let i = 0; i < 7; i++) { const p = lugar(.68, .27); add(g, rodela(.12, tm, lm, .6), p[0], y + .005, p[1]); }
+        azeitonas(8, true); oregano();
       } else if (tipo === 'frango') {
-        add(g, instancias(new T.BoxGeometry(.07, .025, .03), std({ roughness: .7 }), 90, (i, o) => { const a = R() * PI * 2, r = Math.sqrt(R()) * .8; o.position.set(Math.cos(a) * r, y + .015, Math.sin(a) * r); o.rotation.set(rs(-.3, .3), R() * 3, rs(-.3, .3)); return R() < .5 ? '#d9a35e' : '#c98d45'; }));
-        add(g, instancias(new T.BoxGeometry(.02, .006, .02), std({ color: '#ffffff' }), 160, (i, o) => { const a = R() * PI * 2, r = Math.sqrt(R()) * .82; o.position.set(Math.cos(a) * r, y + .03, Math.sin(a) * r); o.rotation.y = R() * 3; return R() < .5 ? '#4b6a2a' : '#2f4418'; }));
-        for (let i = 0; i < 6; i++) { const o = malha(new T.SphereGeometry(.15, 24, 12), std({ color: '#fbf8f0', roughness: .35 })); o.scale.set(1, .22, 1); const p = lugar(.65, .3); add(g, o, p[0], y + .02, p[1]); }
+        const fr = coletor(caixaArred(1, 1, 1, .3, 2), mat('frangoDesfiado', () => std({ roughness: .65 })));
+        for (let i = 0; i < 320; i++) { const a = R() * TAU, r = Math.sqrt(R()) * Rq * .92; fr.add(V3(Math.cos(a) * r, y + rs(.005, .025), Math.sin(a) * r), new T.Quaternion().setFromEuler(new T.Euler(rs(-.4, .4), R() * TAU, rs(-.4, .4))), V3(rs(.05, .1), rs(.012, .02), rs(.014, .024)), esc(['#e7c48c', '#d9ac6c', '#f0d6a6', '#c99a5a'])); }
+        g.add(fr.malha());
+        const req = mat('requeijao', () => fis({ color: '#fbf7ec', roughness: .25, clearcoat: .6 }));
+        for (let i = 0; i < 9; i++) { const geo = new T.SphereGeometry(.1, 36, 18); deformar(geo, v => { v.y = v.y > 0 ? v.y * .35 : v.y * .05; const k = fbm(v.x * 12 + i, v.y * 12, v.z * 12); v.x *= 1 + .25 * k; v.z *= 1 + .25 * k; }); const p = lugar(.66, .24); add(g, malha(geo, req), p[0], y + .01, p[1]); }
+        oregano();
       } else if (tipo === 'margherita') {
-        const mt = mat('tomateTopo', () => std({ map: X.tomate(), roughness: .35 }));
-        for (let i = 0; i < 7; i++) { const o = malha(new T.SphereGeometry(.16, 24, 12), std({ color: '#fbf5e3', roughness: .4 })); o.scale.set(1, .25, 1); const p = lugar(.7, .25); add(g, o, p[0], y + .02, p[1]); }
-        for (let i = 0; i < 6; i++) { const p = lugar(.72, .22); add(g, rodela(.11, mt), p[0], y + .01, p[1]); }
-        const folha = new T.Shape(); folha.moveTo(0, 0); folha.quadraticCurveTo(.07, .08, .2, 0); folha.quadraticCurveTo(.07, -.08, 0, 0);
-        for (let i = 0; i < 9; i++) { const fg = new T.ShapeGeometry(folha, 10); fg.rotateX(-PI / 2); const o = malha(fg, std({ color: '#2f7d32', roughness: .5, side: T.DoubleSide })); o.rotation.y = R() * PI * 2; add(g, o, rs(-.6, .6), y + .05, rs(-.6, .6)); }
+        const bm = mat('bufala', () => fis({ color: '#fbf6e8', roughness: .3, clearcoat: .4 }));
+        for (let i = 0; i < 8; i++) { const geo = new T.SphereGeometry(.16, 40, 20); deformar(geo, v => { v.y = v.y > 0 ? v.y * .24 : v.y * .05; const k = fbm(v.x * 9 + i, v.y * 9, v.z * 9); v.x *= 1 + .22 * k; v.z *= 1 + .22 * k; }); const p = lugar(.68, .26); add(g, malha(geo, bm), p[0], y, p[1]); }
+        const tm = mat('tomTopo', () => fis({ map: X.tomate(), roughness: .25, clearcoat: .6 })), lm = mat('tomLado', () => fis({ color: '#c62b22', roughness: .3, clearcoat: .6 }));
+        for (let i = 0; i < 6; i++) { const p = lugar(.72, .2); add(g, rodela(.1, tm, lm, .6), p[0], y + .005, p[1]); }
+        const fm = mat('manjericao', () => fis({ map: X.folha('#2d7a2f'), roughness: .3, clearcoat: .7 }));
+        for (let i = 0; i < 10; i++) {
+          const L = rs(.17, .24), fase = R() * 9;
+          const fg = superficie(24, 10, (u, v, p) => { const larg = Math.sin(u * PI) ** .7 * L * .32; const vv = (v - .5) * 2; p.set(u * L, .05 * Math.abs(vv) * larg / (L * .32) + .03 * Math.sin(u * PI) + .006 * fbm(u * 5 + fase, v * 3, 2), vv * larg); });
+          const o = malha(fg, fm); o.rotation.set(rs(-.15, .15), R() * TAU, rs(-.15, .15)); const p = lugar(.7, .12); add(g, o, p[0], y + .03, p[1]);
+        }
       } else if (tipo === 'chocolate') {
-        const pts = []; for (let i = 0; i < 12; i++) pts.push(new T.Vector3(-.55 + i * .1, y + .03, (i % 2 ? .45 : -.45) * (1 - Math.abs(i - 5.5) / 9)));
-        add(g, malha(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 120, .02, 8), std({ color: '#fbf6e6', roughness: .3 })));
+        const pts = []; for (let i = 0; i < 14; i++) pts.push(V3(-.55 + i * .085, y + .015, (i % 2 ? .48 : -.48) * (1 - Math.abs(i - 6.5) / 10)));
+        add(g, malha(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 300, .018, 10), mat('chocBranco', () => fis({ color: '#fbf5e6', roughness: .25, clearcoat: .8 }))));
+        const gr = coletor(new T.CapsuleGeometry(1, 2, 4, 8), mat('granulado', () => fis({ roughness: .3, clearcoat: .7 })));
+        for (let i = 0; i < 260; i++) { const a = R() * TAU, r = Math.sqrt(R()) * Rq * .9; gr.add(V3(Math.cos(a) * r, y + .006, Math.sin(a) * r), new T.Quaternion().setFromEuler(new T.Euler(PI / 2, 0, R() * TAU)), V3(.006, .006, .006), esc(['#2a140b', '#3b1e10', '#4a2614'])); }
+        g.add(gr.malha());
       }
       return g;
     },
@@ -327,131 +589,239 @@
       const g = new T.Group();
       add(g, tabuaRedonda(.98));
       let y = .07;
-      const miolo = mat('miolo', () => std({ map: X.miolo(), roughness: .8 }));
-      const paoLado = mat('paoLado', () => std({ map: rep(X.pao(), 3, 1), roughness: .5 }));
-      add(g, malha(new T.CylinderGeometry(.6, .55, .16, 56), [paoLado, miolo, paoLado]), 0, y + .08); y += .16;
-      const carneGeo = new T.CylinderGeometry(.66, .64, .18, 56, 3); const pos = carneGeo.attributes.position;
-      for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i), r = Math.hypot(x, z); if (r > .5) { const a = Math.atan2(z, x), k = 1 + .03 * Math.sin(a * 7) + .02 * Math.sin(a * 13); pos.setX(i, x * k); pos.setZ(i, z * k); } }
-      carneGeo.computeVertexNormals();
-      add(g, malha(carneGeo, mat('carne', () => std({ map: rep(X.carne(), 2, 1), roughness: .75 }))), 0, y + .09); y += .18;
-      const queijoGeo = new T.PlaneGeometry(1.22, 1.22, 28, 28); queijoGeo.rotateX(-PI / 2); const qp = queijoGeo.attributes.position;
-      for (let i = 0; i < qp.count; i++) { const x = qp.getX(i), z = qp.getZ(i), d = Math.hypot(x, z); if (d > .56) qp.setY(i, -(d - .56) * 1.1); }
-      queijoGeo.computeVertexNormals();
-      const q = add(g, malha(queijoGeo, std({ color: '#ffbe2e', roughness: .3, side: T.DoubleSide })), 0, y + .015); q.rotation.y = PI / 4; y += .02;
+      const fase = R() * 10;
+      const ondula = (k, amp) => v => { const a = Math.atan2(v.z, v.x); const n = fbm(Math.cos(a) * 2 + k, v.y * 3, Math.sin(a) * 2 + k, 4); const s = 1 + amp * n; v.x *= s; v.z *= s; v.y += amp * .4 * fbm(v.x * 8 + k, v.y * 8, v.z * 8); };
+      // pão de baixo: casca nas laterais e miolo em cima
+      const pb = torno([[0, 0], [.52, 0], [.58, .012], [.615, .05], [.62, .09], [.6, .125], [.575, .14]], 96); deformar(pb, ondula(fase, .025));
+      add(g, malha(pb, mat('paoBase', () => fis({ map: X.paoBase(), roughness: .55, clearcoat: .2 }))), 0, y);
+      const mi = new T.CircleGeometry(.578, 96); mi.rotateX(-PI / 2); deformar(mi, v => { v.y = .14 + .006 * fbm(v.x * 14, 1, v.z * 14); const a = Math.atan2(v.z, v.x); const s = 1 + .025 * fbm(Math.cos(a) * 2 + fase, 1.2, Math.sin(a) * 2 + fase, 4); v.x *= s; v.z *= s; });
+      add(g, malha(mi, mat('miolo', () => std({ map: X.miolo(), bumpMap: X.miolo(), bumpScale: 1.2, roughness: .9 }))), 0, y);
+      y += .14;
+      // carne: borda irregular, crosta grelhada
+      const cg = torno([[0, 0], [.56, 0], [.645, .02], [.675, .08], [.66, .15], [.6, .185], [0, .19]], 128);
+      deformar(cg, v => { const a = Math.atan2(v.z, v.x); const k = fbm(Math.cos(a) * 3 + 7, Math.sin(a) * 3, v.y * 5, 5); const r = Math.hypot(v.x, v.z); const s = 1 + .05 * k * Math.min(1, r / .5); v.x *= s; v.z *= s; v.y += .022 * fbm(v.x * 9, v.y * 9 + 3, v.z * 9, 4) * Math.min(1, r / .3); });
+      coresVertice(cg, (v, c) => { const n = fbm(v.x * 22, v.y * 22, v.z * 22, 4), m = fbm(v.x * 6 + 4, v.y * 6, v.z * 6); c.set(n > .25 ? '#2a140a' : n > 0 ? '#4a2614' : n > -.25 ? '#62341d' : '#7a4528'); if (m > .3) c.multiplyScalar(.7); });
+      add(g, malha(cg, mat('carneV', () => std({ vertexColors: true, bumpMap: rep(X.ruido(), 6, 6), bumpScale: 2, roughness: .6 }))), 0, y);
+      y += .19;
+      // queijo derretendo pelas bordas
+      const qg = superficie(64, 64, (u, v, p) => {
+        const x = (u - .5) * 1.16, z = (v - .5) * 1.16, d = Math.hypot(x, z);
+        let yy = .006 * fbm(x * 8, 2, z * 8); if (d > .55) yy -= Math.min(.13, (d - .55) * 1.1 + (d - .55) ** 2 * 2.5);
+        const pin = Math.min(.04, Math.max(0, fbm(x * 4, 4, z * 4)) * Math.max(0, d - .6) * .5); p.set(x * (1 - .04 * Math.max(0, d - .6)), yy - pin, z * (1 - .04 * Math.max(0, d - .6)));
+      });
+      const q = add(g, malha(qg, mat('queijo', () => fis({ color: '#ee8a00', roughness: .42, clearcoat: .3, clearcoatRoughness: .3 }))), 0, y + .01); q.rotation.y = PI / 4;
+      y += .02;
       if (tipo === 'bacon') {
-        const mb = mat('bacon', () => std({ map: X.bacon(), roughness: .45, side: T.DoubleSide }));
-        for (let i = 0; i < 3; i++) { const bg = new T.PlaneGeometry(1.5, .2, 40, 1); bg.rotateX(-PI / 2); const bp = bg.attributes.position; for (let k = 0; k < bp.count; k++) bp.setY(k, .05 * Math.sin(bp.getX(k) * 11 + i) - Math.max(0, Math.abs(bp.getX(k)) - .6) * .5); bg.computeVertexNormals(); const o = add(g, malha(bg, mb), 0, y + .03 + i * .015, -.18 + i * .18); o.rotation.y = rs(-.3, .3); }
-        y += .08;
+        const mb = mat('bacon', () => fis({ map: X.bacon(), bumpMap: X.bacon(), bumpScale: 1, roughness: .4, clearcoat: .5 }));
+        for (let i = 0; i < 3; i++) {
+          const L = 1.5, Wd = .2, fase2 = R() * 9;
+          const bg = superficie(90, 6, (u, v, p) => { const x = (u - .5) * L, z = (v - .5) * Wd * (1 + .1 * Math.sin(u * 20)); const dz = Math.max(0, Math.abs(x) - .6); p.set(x, .055 * Math.sin(u * 13 + i + fase2) + .02 * Math.sin(v * PI) - dz * .55, z + .015 * Math.sin(u * 9)); });
+          const o = add(g, malha(bg, mb), 0, y + .04 + i * .02, -.2 + i * .2); o.rotation.y = rs(-.35, .35);
+        }
+        y += .1;
       }
       if (tipo === 'salada') {
-        add(g, malha(new T.CylinderGeometry(.34, .34, .055, 32), [std({ color: '#c62b22', roughness: .4 }), mat('tomateTopo', () => std({ map: X.tomate(), roughness: .35 })), std({ color: '#c62b22' })]), -.2, y + .03, .05);
-        add(g, malha(new T.CylinderGeometry(.34, .34, .055, 32), [std({ color: '#c62b22', roughness: .4 }), mat('tomateTopo', () => std({ map: X.tomate(), roughness: .35 })), std({ color: '#c62b22' })]), .22, y + .035, -.04);
+        const tm = mat('tomTopo', () => fis({ map: X.tomate(), roughness: .25, clearcoat: .6 })), lm = mat('tomLado', () => fis({ color: '#c62b22', roughness: .3, clearcoat: .6 }));
+        [[-.2, .06], [.23, -.05]].forEach(([x, z]) => { const geo = new T.CylinderGeometry(.33, .33, .055, 56, 2); deformar(geo, v => { v.y += .004 * fbm(v.x * 10, v.y * 10, v.z * 10); }); add(g, malha(geo, [lm, tm, lm]), x, y + .03, z); });
         y += .06;
-        const fg = new T.RingGeometry(0, .72, 96, 6); fg.rotateX(-PI / 2); const fp = fg.attributes.position;
-        for (let i = 0; i < fp.count; i++) { const x = fp.getX(i), z = fp.getZ(i), r = Math.hypot(x, z), a = Math.atan2(z, x); const k = 1 + .08 * Math.sin(a * 9); fp.setX(i, x * k); fp.setZ(i, z * k); fp.setY(i, .05 * Math.sin(a * 17) * (r / .72) ** 2 - (r / .72) ** 3 * .05); }
-        fg.computeVertexNormals();
-        add(g, malha(fg, std({ map: X.alface(), roughness: .5, side: T.DoubleSide })), 0, y + .01); y += .04;
+        const fg = superficie(240, 28, (u, v, p) => {
+          const a = u * TAU, r0 = .12 + v * .66, k = 1 + .09 * Math.sin(a * 9) * v + .05 * fbm(Math.cos(a) * 3, Math.sin(a) * 3, v * 2) * v;
+          const ondas = (.055 * Math.sin(a * 23 + v * 3) + .03 * Math.sin(a * 41)) * v * v;
+          p.set(Math.cos(a) * r0 * k, ondas - v * v * v * .09, Math.sin(a) * r0 * k);
+        });
+        add(g, malha(fg, mat('alface', () => fis({ map: X.alface(), roughness: .35, clearcoat: .5 }))), 0, y + .01);
+        y += .05;
       }
-      const molho = malha(new T.SphereGeometry(.4, 32, 12), std({ color: '#f6efd8', roughness: .3 })); molho.scale.set(1, .12, 1); add(g, molho, 0, y + .01); y += .02;
-      const dome = []; for (let i = 0; i <= 16; i++) { const a = i / 16 * PI / 2; dome.push([Math.cos(a) * .6, Math.sin(a) * .42]); } dome.unshift([0, 0]);
-      const paoTopo = torno(dome.reverse().concat([[0, 0]]).reverse(), mat('paoTopo', () => std({ map: X.pao(), roughness: .45 })), 64);
-      add(g, paoTopo, .02, y, 0);
+      const molho = new T.SphereGeometry(.42, 48, 16); deformar(molho, v => { v.y *= .1; const k = fbm(v.x * 6, 1, v.z * 6); v.x *= 1 + .15 * k; v.z *= 1 + .15 * k; });
+      add(g, malha(molho, mat('maionese', () => fis({ color: '#f7f0d6', roughness: .2, clearcoat: .8 }))), 0, y + .01);
+      y += .015;
+      // pão de cima: cúpula dourada e brilhante com gergelim
+      const perfilTopo = [[0, 0], [.55, 0], [.6, .015], [.63, .06], [.62, .12], [.58, .2], [.5, .28], [.38, .35], [.2, .395], [0, .41]];
+      const pt = new T.LatheGeometry(new T.SplineCurve(perfilTopo.map(p => new T.Vector2(p[0], p[1]))).getPoints(60), 128);
+      deformar(pt, ondula(fase + 3, .02));
+      pt.translate(.02, y, 0);
+      add(g, malha(pt, mat('paoTopo', () => fis({ map: X.paoTopo(), roughness: .45, clearcoat: .5, clearcoatRoughness: .4 }))));
+      const gerg = coletor(GRAO, M.gergelim());
+      espalhar(pt, 130, gerg, { filtro: (P, N) => N.y > .45, alt: .6, tam: () => [.022, .0075, .013], cor: () => esc(['#f4e7c4', '#efdcae', '#f8edd2']), incl: .2 });
+      g.add(gerg.malha());
       return g;
     },
     fritas() {
       const g = new T.Group();
       add(g, tabuaRedonda(.95));
-      const caixa = malha(new T.CylinderGeometry(.5, .36, .78, 4, 1, true), mat('papel', () => std({ map: rep(X.papel(), 2, 1), roughness: .9, side: T.DoubleSide })));
-      caixa.rotation.y = PI / 4; add(g, caixa, -.12, .07 + .39, -.05);
-      const faixa = malha(new T.CylinderGeometry(.505, .48, .12, 4, 1, true), mat('faixaOuro', () => std({ color: '#c9973a', metalness: .6, roughness: .35, side: T.DoubleSide }))); faixa.rotation.y = PI / 4; add(g, faixa, -.12, .07 + .62, -.05);
-      const fritaGeo = new T.BoxGeometry(.075, .7, .075);
-      add(g, instancias(fritaGeo, M.fritas(), 46, (i, o) => { o.position.set(-.12 + rs(-.24, .24), .5 + rs(.05, .32), -.05 + rs(-.24, .24)); o.rotation.set(rs(-.28, .28), R() * 3, rs(-.28, .28)); return ['#f1bd4c', '#f4c95d', '#e7a93a', '#f6d273'][i % 4]; }));
-      add(g, instancias(new T.BoxGeometry(.07, .07, .55), M.fritas(), 7, (i, o) => { o.position.set(.35 + rs(-.12, .12), .1 + i * .015, .45 + rs(-.1, .1)); o.rotation.y = rs(-1, 1); return '#f0bb48'; }));
-      const cuia = add(g, tigela(.22, .14), .55, .07, -.35); void cuia;
-      const k = malha(new T.CylinderGeometry(.2, .2, .02, 32), std({ color: '#b5150f', roughness: .25 })); add(g, k, .55, .07 + .12, -.35);
+      // caixinha de papel com boca recortada
+      const cx = -.12, cz = -.05;
+      const caixa = superficie(160, 20, (u, v, p) => {
+        const th = u * TAU, c = Math.cos(th), s = Math.sin(th), e = 2 / 6;
+        const topo = .8 - .16 * Math.max(0, s) ** 1.5, yy = v * topo, a = .2 + .07 * v, b = .14 + .05 * v;
+        p.set(Math.sign(c) * Math.abs(c) ** e * a + cx, .07 + yy, Math.sign(s) * Math.abs(s) ** e * b + cz);
+      });
+      add(g, malha(caixa, mat('caixaFritas', () => fis({ map: X.caixaFritas(), roughness: .55, clearcoat: .3 }))));
+      const fundo = new T.PlaneGeometry(.38, .26); fundo.rotateX(-PI / 2); fundo.translate(cx, .075, cz); add(g, malha(fundo, mat('caixaFundo', () => std({ color: '#0f1b3d' }))));
+      const frita = fritaGeo(.068, .7);
+      const col = coletor(frita, M.fritura());
+      for (let i = 0; i < 64; i++) col.add(V3(cx + rs(-.17, .17), .5 + rs(.0, .3), cz + rs(-.12, .12)), new T.Quaternion().setFromEuler(new T.Euler(PI / 2 + rs(-.3, .3), R() * 3, rs(-.3, .3))), V3(rs(.85, 1.1), 1, rs(.8, 1.05)), esc(['#f4c45a', '#f0b947', '#f7d06e', '#e8aa3a']));
+      for (let i = 0; i < 9; i++) col.add(V3(.3 + rs(-.15, .15), .1 + i * .018, .42 + rs(-.12, .12)), new T.Quaternion().setFromEuler(new T.Euler(rs(-.1, .1), R() * 3, rs(-.1, .1))), V3(1, 1, rs(.6, 1)), esc(['#f4c45a', '#f0b947', '#e8aa3a']));
+      g.add(col.malha());
+      sal(g, 120, .3, .16, .42, .2);
+      // ramequim de ketchup
+      add(g, tigela(.22, .15), .56, .07, -.36);
+      const kg = new T.CircleGeometry(.2, 48); kg.rotateX(-PI / 2); deformar(kg, v => { v.y = .006 * fbm(v.x * 20, 1, v.z * 20); });
+      add(g, malha(kg, mat('ketchup', () => fis({ color: '#a8140c', roughness: .15, clearcoat: 1 }))), .56, .07 + .125, -.36);
       return g;
     },
     mandioca() {
       const g = new T.Group();
       add(g, tigela(.95, .38));
-      add(g, instancias(new T.BoxGeometry(.14, .13, .62, 1, 1, 1), mat('mandioca', () => std({ color: '#ffffff', roughness: .55 })), 30, (i, o) => { const a = R() * PI * 2, r = Math.sqrt(R()) * .55; o.position.set(Math.cos(a) * r, .2 + R() * .3, Math.sin(a) * r); o.rotation.set(rs(-.5, .5), R() * PI, rs(-.4, .4)); return ['#e9b84f', '#dca43c', '#f0c868', '#d49433'][i % 4]; }));
+      const m = mat('mandioca', () => fis({ vertexColors: true, roughness: .5, clearcoat: .35, bumpMap: rep(X.ruido(), 2, 2), bumpScale: .8 }));
+      for (let i = 0; i < 26; i++) {
+        const geo = caixaArred(rs(.12, .16), rs(.11, .14), rs(.5, .64), .035, 3), f = R() * 20;
+        deformar(geo, v => { const k = fbm(v.x * 8 + f, v.y * 8, v.z * 5, 4); v.x *= 1 + .18 * k; v.y *= 1 + .18 * k; v.x += .02 * Math.sin(v.z * 4 + f); });
+        coresVertice(geo, (v, c) => { const n = fbm(v.x * 14 + f, v.y * 14, v.z * 9, 3); c.set(n > .12 ? '#b8731f' : n > -.1 ? '#d69a3a' : '#e8b955'); });
+        const a = R() * TAU, r = Math.sqrt(R()) * .52;
+        geo.applyMatrix4(mtx(Math.cos(a) * r, .2 + R() * .26, Math.sin(a) * r, rs(-.6, .6), R() * PI, rs(-.5, .5)));
+        g.add(malha(geo, m));
+      }
+      salsinha(g, 120, 0, .5, 0, .45); sal(g, 160, 0, .48, 0, .5);
       return g;
     },
     marmita(tipo = 'frango') {
       const g = new T.Group();
-      const al = M.aluminio();
-      const parede = malha(new T.CylinderGeometry(.78, .66, .3, 4, 1, true), al); parede.rotation.y = PI / 4; parede.scale.set(1.25, 1, .85); add(g, parede, 0, .15, 0);
-      const fundo = malha(new T.PlaneGeometry(1.32, .8), al); fundo.rotation.x = -PI / 2; add(g, fundo, 0, .005, 0);
-      const s = new T.Shape(); s.moveTo(-.88, -.6); s.lineTo(.88, -.6); s.lineTo(.88, .6); s.lineTo(-.88, .6); s.lineTo(-.88, -.6);
-      const furo = new T.Path(); furo.moveTo(-.69, -.47); furo.lineTo(.69, -.47); furo.lineTo(.69, .47); furo.lineTo(-.69, .47); furo.lineTo(-.69, -.47); s.holes.push(furo);
-      const bg = new T.ExtrudeGeometry(s, { depth: .02, bevelEnabled: true, bevelThickness: .01, bevelSize: .01, bevelSegments: 2 }); bg.rotateX(-PI / 2);
-      add(g, malha(bg, al), 0, .29, 0);
-      const arroz = monte(.38, .26, .4, M.arroz(2, 2)); add(g, arroz, -.33, .05, 0);
-      const grelhaFrango = mat('grelhaFrango', () => std({ map: rep(X.grelha('#e2bd85'), 2, 2), roughness: .6 }));
-      const grelhaCarne = mat('grelhaCarne', () => std({ map: rep(X.grelha('#7a4128'), 2, 2), roughness: .55 }));
-      const feijao = () => { add(g, monte(.28, .13, .2, mat('molhoF', () => std({ map: X.molhoFeijao(), roughness: .35 }))), .33, .08, -.22); add(g, instancias(new T.SphereGeometry(.034, 10, 8), std({ roughness: .3 }), 34, (i, o) => { const a = R() * PI * 2, r = Math.sqrt(R()); o.position.set(.33 + Math.cos(a) * r * .22, .16 + (1 - r * r) * .05, -.22 + Math.sin(a) * r * .15); o.scale.set(1.5, 1, 1); o.rotation.y = R() * 3; return R() < .5 ? '#5c3322' : '#4a2618'; })); };
+      // bandeja de alumínio com parede frisada e borda dobrada
+      const a0 = .6, b0 = .36;
+      const perfil = [[-b0 + .002, 0], [-.2, 0], [-.05, 0], [-.01, .006], [0, .03], [.02, .12], [.04, .21], [.055, .27], [.065, .295], [.08, .305], [.1, .308], [.112, .3], [.112, .286]];
+      const band = superficie(240, perfil.length - 1, (u, v, p) => {
+        const j = Math.round(v * (perfil.length - 1)), [off, yy] = perfil[j], th = u * TAU, c = Math.cos(th), s = Math.sin(th), e = 2 / 7;
+        const fr = j >= 4 && j <= 7 ? .006 * Math.sin(th * 140) : 0;
+        p.set(Math.sign(c) * Math.abs(c) ** e * (a0 + off + fr), yy, Math.sign(s) * Math.abs(s) ** e * (b0 + off + fr));
+      });
+      add(g, malha(band, M.aluminio()));
+      const col = coletor(GRAO, M.grao());
+      monteArroz(g, col, .34, .2, .3, -.3, .01, 0, 1400, 1);
+      g.add(col.malha());
+      const feijao = (cx, cz, rx, rz) => {
+        const mg = new T.SphereGeometry(1, 48, 16, 0, TAU, 0, PI / 2); deformar(mg, v => { const k = fbm(v.x * 3 + 5, v.y * 3, v.z * 3); v.x *= rx * (1 + .08 * k); v.z *= rz * (1 + .08 * k); v.y *= .11 * (1 + .1 * k); });
+        mg.translate(cx, .01, cz); add(g, malha(mg, mat('caldo', () => fis({ map: X.molhoFeijao(), roughness: .2, clearcoat: .9 }))));
+        const fj = coletor(new T.SphereGeometry(1, 14, 10), mat('feijao', () => fis({ roughness: .45, clearcoat: .35 })));
+        espalhar(mg, 150, fj, { filtro: (P, N) => N.y > .4, alt: .2, tam: () => [.026, .014, .017], cor: () => esc(['#4a2a1c', '#3a2014', '#5a3522', '#2e180f']), incl: .5 });
+        g.add(fj.malha());
+      };
+      const frango = mat('grelhaFrango', () => fis({ map: rep(X.grelha('#e0b77c'), 2, 2), bumpMap: rep(X.ruido(), 2, 2), bumpScale: 1, roughness: .5, clearcoat: .3 }));
+      const bife = mat('grelhaCarne', () => fis({ map: rep(X.grelha('#6e3a22'), 2, 2), bumpMap: rep(X.carne(), 2, 2), bumpScale: 1.5, roughness: .45, clearcoat: .35 }));
       if (tipo === 'frango') {
-        feijao();
-        const f = bolha(.26, .14, .05, grelhaFrango, .1, 1); f.rotation.y = .2; add(g, f, .3, .14, .17);
-        add(g, instancias(new T.BoxGeometry(.1, .09, .1), std({ roughness: .6 }), 8, (i, o) => { o.position.set(-.08 + rs(-.1, .1), .2 + rs(0, .04), .25 + rs(-.08, .08)); o.rotation.set(R(), R(), R()); return '#f1d48a'; }));
+        feijao(.3, -.18, .25, .14);
+        const f = pedacoCarne(.25, .13, .045, frango, 1); f.rotation.y = .15; add(g, f, .3, .04, .17);
+        salsinha(g, 50, .3, .14, .17, .15);
       } else if (tipo === 'bife') {
-        feijao();
-        const b = bolha(.28, .15, .05, grelhaCarne, .14, 2); b.rotation.y = -.15; add(g, b, .3, .14, .17);
-        for (let i = 0; i < 9; i++) { const o = malha(new T.TorusGeometry(rs(.05, .08), .013, 8, 24), std({ color: '#e7c27d', roughness: .3, transparent: true, opacity: .9 })); o.rotation.set(PI / 2 + rs(-.4, .4), 0, R() * 3); add(g, o, .3 + rs(-.15, .15), .24 + rs(0, .03), .17 + rs(-.07, .07)); }
+        feijao(.3, -.18, .25, .14);
+        const b = pedacoCarne(.27, .15, .04, bife, 2, .016); b.rotation.y = -.12; add(g, b, .3, .04, .16);
+        cebolas(g, 12, .3, .14, .16, [.16, .08], [.045, .075], '#e2b874');
       } else {
-        const f = bolha(.26, .14, .05, grelhaFrango, .1, 1); add(g, f, .3, .14, -.2);
-        for (let i = 0; i < 5; i++) { const br = new T.Group(); br.add(malha(new T.CylinderGeometry(.025, .035, .12, 8), std({ color: '#9cc46a' }))); for (let k = 0; k < 7; k++) { const s2 = malha(new T.IcosahedronGeometry(.05, 1), M.verde()); s2.position.set(rs(-.05, .05), .08 + rs(0, .03), rs(-.05, .05)); br.add(s2); } br.rotation.z = rs(-.5, .5); add(br === null ? g : g, br, .15 + (i % 3) * .14, .14, .14 + ((i / 3) | 0) * .14); }
-        add(g, instancias(new T.CylinderGeometry(.06, .06, .025, 18), std({ color: '#ef8a24', roughness: .45 }), 9, (i, o) => { o.position.set(.5 + rs(-.08, .08), .12 + i * .012, .2 + rs(-.12, .12)); o.rotation.set(rs(-.6, .6), 0, rs(-.6, .6)); }));
+        const f = pedacoCarne(.25, .12, .045, frango, 1); add(g, f, .3, .04, -.2);
+        brocolis(g, [[.18, .17], [.33, .12], [.47, .2], [.25, .27]]);
+        const cen = mat('cenoura', () => fis({ color: '#ec7e22', roughness: .35, clearcoat: .5 }));
+        for (let i = 0; i < 9; i++) { const geo = new T.CylinderGeometry(.055, .055, .022, 28); add(g, malha(geo, cen), .48 + rs(-.07, .07), .1 + i * .008, .05 + rs(-.1, .1)).rotation.set(rs(-.7, .7), 0, rs(-.7, .7)); }
       }
       return g;
     },
     pratoBife() {
       const g = new T.Group(); add(g, prato(1.1));
-      const b = bolha(.42, .27, .06, mat('grelhaCarne', () => std({ map: rep(X.grelha('#7a4128'), 2, 2), roughness: .55 })), .15, 2); b.rotation.y = .3; add(g, b, -.22, .06, -.08);
-      for (let i = 0; i < 14; i++) { const o = malha(new T.TorusGeometry(rs(.06, .1), .015, 8, 26), std({ color: '#e5bd73', roughness: .3, transparent: true, opacity: .9 })); o.rotation.set(PI / 2 + rs(-.5, .5), 0, R() * 3); add(g, o, -.22 + rs(-.25, .25), .17 + rs(0, .05), -.08 + rs(-.15, .15)); }
-      add(g, instancias(new T.BoxGeometry(.065, .065, .5), M.fritas(), 18, (i, o) => { o.position.set(.48 + rs(-.12, .12), .09 + (i % 4) * .045, .2 + rs(-.2, .2)); o.rotation.set(rs(-.2, .2), rs(-1.2, 1.2), rs(-.2, .2)); return ['#f1bd4c', '#f4c95d', '#e7a93a'][i % 3]; }));
+      const b = pedacoCarne(.42, .27, .05, mat('grelhaCarne', () => fis({ map: rep(X.grelha('#6e3a22'), 2, 2), bumpMap: rep(X.carne(), 2, 2), bumpScale: 1.5, roughness: .45, clearcoat: .35 })), 2, .018);
+      b.rotation.y = .3; add(g, b, -.22, .045, -.08);
+      cebolas(g, 18, -.22, .14, -.08, [.25, .15], [.05, .1], '#e2b874');
+      salsinha(g, 60, -.22, .17, -.08, .2);
+      const col = coletor(fritaGeo(.062, .5), M.fritura());
+      for (let i = 0; i < 22; i++) col.add(V3(.5 + rs(-.13, .13), .08 + (i % 4) * .045, .2 + rs(-.2, .2)), new T.Quaternion().setFromEuler(new T.Euler(rs(-.2, .2), rs(-1.2, 1.2), rs(-.2, .2))), V3(1, 1, 1), esc(['#f4c45a', '#f0b947', '#e8aa3a']));
+      g.add(col.malha());
       return g;
     },
     pratoExecutivo() {
       const g = new T.Group(); add(g, prato(1.1));
-      add(g, monte(.34, .18, .34, M.arroz(2, 2)), -.35, .05, -.1);
-      add(g, monte(.26, .1, .2, mat('molhoF', () => std({ map: X.molhoFeijao(), roughness: .35 }))), .25, .05, -.38);
-      add(g, instancias(new T.SphereGeometry(.032, 10, 8), std({ roughness: .3 }), 28, (i, o) => { const a = R() * PI * 2, r = Math.sqrt(R()); o.position.set(.25 + Math.cos(a) * r * .2, .12, -.38 + Math.sin(a) * r * .14); o.scale.set(1.5, 1, 1); return '#5c3322'; }));
-      const f = bolha(.3, .16, .05, mat('grelhaFrango', () => std({ map: rep(X.grelha('#e2bd85'), 2, 2), roughness: .6 })), .1, 1); f.rotation.y = -.3; add(g, f, .35, .06, .15);
-      const fg = new T.CircleGeometry(.22, 40); fg.rotateX(-PI / 2); const fp = fg.attributes.position; for (let i = 0; i < fp.count; i++) { const a = Math.atan2(fp.getZ(i), fp.getX(i)); fp.setY(i, .03 * Math.sin(a * 8)); } fg.computeVertexNormals();
-      add(g, malha(fg, std({ map: X.alface(), roughness: .5, side: T.DoubleSide })), -.3, .09, .42);
-      add(g, malha(new T.CylinderGeometry(.11, .11, .03, 24), [std({ color: '#c62b22' }), mat('tomateTopo', () => std({ map: X.tomate(), roughness: .35 })), std({ color: '#c62b22' })]), -.15, .13, .4);
+      const col = coletor(GRAO, M.grao());
+      monteArroz(g, col, .32, .17, .3, -.36, .04, -.1, 1400, 2);
+      g.add(col.malha());
+      const mg = new T.SphereGeometry(1, 48, 16, 0, TAU, 0, PI / 2); deformar(mg, v => { v.x *= .25; v.z *= .18; v.y *= .08; }); mg.translate(.25, .04, -.38);
+      add(g, malha(mg, mat('caldo', () => fis({ map: X.molhoFeijao(), roughness: .2, clearcoat: .9 }))));
+      const fj = coletor(new T.SphereGeometry(1, 14, 10), mat('feijao', () => fis({ roughness: .45, clearcoat: .35 })));
+      espalhar(mg, 110, fj, { filtro: (P, N) => N.y > .4, alt: .2, tam: () => [.026, .014, .017], cor: () => esc(['#4a2a1c', '#3a2014', '#5a3522']), incl: .5 });
+      g.add(fj.malha());
+      const f = pedacoCarne(.3, .15, .045, mat('grelhaFrango', () => fis({ map: rep(X.grelha('#e0b77c'), 2, 2), bumpMap: rep(X.ruido(), 2, 2), bumpScale: 1, roughness: .5, clearcoat: .3 })), 1); f.rotation.y = -.3; add(g, f, .35, .045, .15);
+      const alf = mat('alface', () => fis({ map: X.alface(), roughness: .35, clearcoat: .5 }));
+      for (let i = 0; i < 3; i++) { const fase = R() * 9; const fg = superficie(48, 10, (u, v, p) => { const a = u * TAU, r = v * .2 * (1 + .12 * Math.sin(a * 7 + fase)); p.set(Math.cos(a) * r, .04 * Math.sin(a * 11 + fase) * v * v + .02 * v, Math.sin(a) * r); }); add(g, malha(fg, alf), -.32 + i * .1, .06 + i * .01, .4 + rs(-.04, .04)).rotation.set(rs(-.3, .3), R() * 3, rs(-.3, .3)); }
+      const tm = mat('tomTopo', () => fis({ map: X.tomate(), roughness: .25, clearcoat: .6 })), lm = mat('tomLado', () => fis({ color: '#c62b22', roughness: .3, clearcoat: .6 }));
+      [[-.14, .38], [-.05, .46]].forEach(([x, z]) => add(g, malha(new T.CylinderGeometry(.1, .1, .03, 40), [lm, tm, lm]), x, .12, z).rotation.set(rs(-.3, .3), 0, rs(-.3, .3)));
       return g;
     },
     ovo() {
       const g = new T.Group(); add(g, prato(.85));
-      add(g, bolha(.42, .36, .015, std({ color: '#fbfbf6', roughness: .3 }), .1, 3), 0, .05, 0);
-      const gema = malha(new T.SphereGeometry(.16, 32, 16, 0, PI * 2, 0, PI / 2), std({ color: '#f4a21c', roughness: .15 })); gema.scale.y = .7; add(g, gema, .06, .09, -.03);
+      const fase = R() * 9;
+      const cl = superficie(160, 30, (u, v, p) => { const a = u * TAU; const r = v * .42 * (1 + .14 * fbm(Math.cos(a) * 1.6 + fase, Math.sin(a) * 1.6, 1, 4)); const x = Math.cos(a) * r, z = Math.sin(a) * r * .88; p.set(x, .025 * (1 - v * v) + .006 * Math.max(0, fbm(x * 18, 2, z * 18)) * v, z); });
+      coresVertice(cl, (v, c) => { const r = Math.hypot(v.x, v.z / .88); c.set(r > .4 ? '#b07a3e' : r > .36 ? '#e9d7b8' : '#fdfcf7'); });
+      add(g, malha(cl, mat('clara', () => fis({ vertexColors: true, roughness: .25, clearcoat: .7 }))), 0, .045, 0);
+      const gema = new T.SphereGeometry(.15, 48, 24, 0, TAU, 0, PI / 2); gema.scale(1, .62, 1);
+      add(g, malha(gema, mat('gema', () => fis({ color: '#f39a10', roughness: .1, clearcoat: 1, clearcoatRoughness: .05 }))), .06, .068, -.03);
+      sal(g, 40, .06, .16, -.03, .18);
       return g;
     },
     lata() {
       const g = new T.Group();
-      const p = [[0, 0], [.27, 0], [.3, .035], [.3, .86], [.26, .96], [.245, .985], [0, .985]];
-      const lado = torno(p, mat('lata', () => std({ map: X.lata(), metalness: .55, roughness: .3 })), 64);
-      lado.rotation.y = -.6; add(g, lado);
-      const topo = malha(new T.CircleGeometry(.24, 40), std({ color: '#cfd2d6', metalness: .9, roughness: .25 })); topo.rotation.x = -PI / 2; add(g, topo, 0, .986, 0);
-      const anel = malha(new T.TorusGeometry(.05, .012, 8, 20), std({ color: '#c0c3c8', metalness: .9, roughness: .3 })); anel.rotation.x = -PI / 2; add(g, anel, .06, .995, 0);
-      const desc = add(g, tabuaRedonda(.48, .04, M.marinho())); desc.position.y = -.02; g.children.forEach(c => { if (c !== desc) c.position.y += .02; });
+      add(g, tabuaRedonda(.48, .04, M.marinho()));
+      const y0 = .04;
+      const perfil = [[0, .025], [.2, .012], [.24, 0], [.27, .008], [.3, .05], [.3, .84], [.295, .87], [.255, .955], [.252, .975], [.258, .985], [.25, .995], [.235, .985], [.235, .975]];
+      const lado = new T.LatheGeometry(perfil.map(p => new T.Vector2(p[0], p[1])), 128);
+      const latM = mat('lataMetal', () => std({ color: '#d8dade', metalness: .95, roughness: .22 }));
+      const corpo = new T.CylinderGeometry(.3005, .3005, .79, 128, 1, true); corpo.translate(0, .445, 0);
+      add(g, malha(lado, latM), 0, y0);
+      const rot = add(g, malha(corpo, mat('lata', () => fis({ map: X.lata(), metalness: .55, roughness: .25, clearcoat: .8 }))), 0, y0); rot.rotation.y = -.6;
+      const tampa = torno([[0, .962], [.12, .962], [.16, .965], [.2, .962], [.23, .972], [.235, .975]], 96); add(g, malha(tampa, latM), 0, y0);
+      const s = new T.Shape(); s.absellipse(0, 0, .07, .045, 0, TAU); const furo = new T.Path(); furo.absellipse(.012, 0, .035, .022, 0, TAU); s.holes.push(furo);
+      const anel = new T.ExtrudeGeometry(s, { depth: .006, bevelEnabled: true, bevelThickness: .003, bevelSize: .003, bevelSegments: 2, curveSegments: 32 }); anel.rotateX(-PI / 2);
+      add(g, malha(anel, latM), .05, y0 + .975, 0);
+      const gotas = coletor(new T.SphereGeometry(1, 10, 8), mat('gota', () => fis({ color: '#ffffff', roughness: 0, transparent: true, opacity: .35, clearcoat: 1 })));
+      for (let i = 0; i < 160; i++) { const a = R() * TAU, h = rs(.1, .8); gotas.add(V3(Math.cos(a) * .303, y0 + h, Math.sin(a) * .303), new T.Quaternion().setFromUnitVectors(Y, V3(Math.cos(a), 0, Math.sin(a))), V3(rs(.006, .012), .003, rs(.006, .014)), '#ffffff'); }
+      g.add(gotas.malha());
       return g;
     },
     limonada() {
       const g = new T.Group();
       add(g, tabuaRedonda(.55, .04, M.marinho()));
-      const copo = torno([[0, .04], [.3, .04], [.34, 1.1], [.32, 1.1], [.28, .08], [0, .08]], new T.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: .22, roughness: .05, side: T.DoubleSide, depthWrite: false }), 48);
-      const liquido = malha(new T.CylinderGeometry(.315, .275, .8, 40), std({ color: '#eef0a8', transparent: true, opacity: .78, roughness: .1 })); add(g, liquido, 0, .48, 0);
-      for (let i = 0; i < 5; i++) { const c = malha(new T.BoxGeometry(.13, .13, .13), new T.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: .45, roughness: .05 })); c.rotation.set(R(), R(), R()); add(g, c, rs(-.13, .13), .72 + rs(0, .12), rs(-.13, .13)); }
-      const fatia = malha(new T.CylinderGeometry(.18, .18, .04, 32), [std({ color: '#86b52e' }), mat('citrico', () => std({ map: X.citrico(), roughness: .4 })), mat('citrico', () => std({ map: X.citrico() }))]);
-      fatia.rotation.set(PI / 2, 0, .2); add(g, fatia, .3, 1.05, 0);
-      const canudo = malha(new T.CylinderGeometry(.025, .025, 1.25, 12), mat('canudo', () => std({ map: rep(X.canudo(), 1, 3), roughness: .4 }))); canudo.rotation.z = -.22; add(g, canudo, -.08, .95, .05);
-      add(g, copo);
+      const y0 = .04;
+      const vidro = mat('vidro', () => fis({ color: '#ffffff', roughness: .04, transmission: 1, thickness: .05, ior: 1.5, transparent: true, opacity: 1 }));
+      add(g, malha(torno([[0, 0], [.29, 0], [.3, .01], [.345, 1.08], [.34, 1.1], [.325, 1.1], [.284, .07], [0, .07]], 96), vidro), 0, y0);
+      const liq = new T.CylinderGeometry(.318, .29, .78, 64); liq.translate(0, .07 + .39, 0);
+      add(g, malha(liq, mat('limonada', () => fis({ color: '#f2f4b4', roughness: .15, transmission: .55, thickness: .5, transparent: true, opacity: .92 }))), 0, y0);
+      const gelo = mat('gelo', () => fis({ color: '#ffffff', roughness: .1, transmission: .9, thickness: .15, transparent: true, opacity: .95 }));
+      for (let i = 0; i < 6; i++) { const c = malha(caixaArred(.13, .13, .13, .025, 3), gelo); c.rotation.set(R(), R(), R()); add(g, c, rs(-.13, .13), y0 + .74 + rs(0, .13), rs(-.13, .13)); }
+      const fatia = malha(new T.CylinderGeometry(.18, .18, .035, 48), [mat('casca', () => fis({ color: '#86b52e', roughness: .4, clearcoat: .5 })), mat('citrico', () => fis({ map: X.citrico(), roughness: .3, clearcoat: .6 })), mat('citrico', () => fis({ map: X.citrico() }))]);
+      fatia.rotation.set(PI / 2, 0, .2); add(g, fatia, .3, y0 + 1.04, 0);
+      const fm = mat('hortela', () => fis({ map: X.folha('#3f8f2e'), roughness: .35, clearcoat: .6 }));
+      for (let i = 0; i < 3; i++) { const fg = superficie(18, 8, (u, v, p) => { const larg = Math.sin(u * PI) ** .7 * .07; const vv = (v - .5) * 2; p.set(u * .2, .03 * Math.abs(vv) + .03 * u * u, vv * larg); }); add(g, malha(fg, fm), rs(-.1, .05), y0 + 1.02, rs(-.1, .1)).rotation.set(rs(-.4, .4), R() * TAU, rs(.1, .6)); }
+      const canudo = malha(new T.CylinderGeometry(.025, .025, 1.25, 16, 1, true), mat('canudo', () => fis({ map: rep(X.canudo(), 1, 3), roughness: .3, clearcoat: .5 }))); canudo.rotation.z = -.22; add(g, canudo, -.08, y0 + .9, .05);
       return g;
     }
   };
+  /* batata palito: cantos arredondados, leve curva e pontas mais tostadas */
+  function fritaGeo(lado, comp) {
+    const geo = caixaArred(lado, lado, comp, lado * .22, 3);
+    deformar(geo, v => { v.x += .012 * Math.sin(v.z / comp * PI + .4); v.y += .006 * fbm(v.x * 30, v.y * 30, v.z * 12); });
+    coresVertice(geo, (v, c) => { const t = Math.abs(v.z) / (comp / 2); c.setRGB(1, 1, 1).lerp(new T.Color('#9a5a1c'), Math.max(0, t - .8) * 2.4); });
+    return geo;
+  }
+  function sal(g, n, cx, cy, cz, esp) { const c = coletor(new T.BoxGeometry(1, 1, 1), mat('sal', () => fis({ color: '#ffffff', roughness: .1, clearcoat: 1 }))); for (let i = 0; i < n; i++) c.add(V3(cx + rs(-esp, esp), cy + rs(0, .03), cz + rs(-esp, esp)), new T.Quaternion().setFromEuler(new T.Euler(R() * 3, R() * 3, R() * 3)), V3(.006, .006, .006), '#ffffff'); g.add(c.malha()); }
+  function brocolis(g, lugares) {
+    const caule = mat('brocCaule', () => fis({ color: '#9cc46a', roughness: .45, clearcoat: .3 }));
+    lugares.forEach(([x, z], i) => {
+      const br = new T.Group();
+      const cg = new T.CylinderGeometry(.028, .04, .14, 16); cg.translate(0, .07, 0); br.add(malha(cg, caule));
+      const cab = new T.SphereGeometry(.085, 32, 16, 0, TAU, 0, PI / 2); cab.scale(1, .8, 1); cab.translate(0, .13, 0);
+      deformar(cab, v => { const k = fbm(v.x * 25 + i, v.y * 25, v.z * 25); v.x *= 1 + .1 * k; v.z *= 1 + .1 * k; });
+      br.add(malha(cab, mat('brocCab', () => std({ color: '#2f6a22', roughness: .8 }))));
+      const fl = coletor(new T.IcosahedronGeometry(1, 1), mat('brocFlor', () => std({ roughness: .85 })));
+      espalhar(cab, 140, fl, { filtro: (P, N) => N.y > .05, alt: .4, tam: () => { const s = rs(.012, .02); return [s, s, s]; }, cor: () => esc(['#2e6b21', '#3c7d2a', '#255a1a', '#4a8a30']) });
+      br.add(fl.malha());
+      br.rotation.set(rs(-.5, .5), R() * 3, rs(-.5, .5)); add(g, br, x, .04, z);
+    });
+  }
 
   const MODELOS = [
     ['uramaki', 'Uramaki', () => PRATOS.uramaki()], ['hossomaki', 'Hossomaki', () => PRATOS.hossomaki()], ['temaki', 'Temaki', () => PRATOS.temaki()],
@@ -465,6 +835,9 @@
     ['prato-executivo', 'Prato executivo', () => PRATOS.pratoExecutivo()], ['prato-bife', 'Bife acebolado com fritas', () => PRATOS.pratoBife()],
     ['ovo', 'Ovo frito', () => PRATOS.ovo()], ['lata', 'Bebida em lata', () => PRATOS.lata()], ['limonada', 'Suco ou limonada', () => PRATOS.limonada()]
   ];
+  /* caixa de limites só das malhas comuns (as instanciadas atrapalham a conta no three r149) */
+  function caixaDe(obj) { obj.updateMatrixWorld(true); const b = new T.Box3(); obj.traverse(o => { if (o.isMesh && !o.isInstancedMesh) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); b.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); } }); return b; }
+
   const porId = Object.fromEntries(MODELOS.map(m => [m[0], m]));
 
   function criar(id) {
@@ -502,7 +875,7 @@
   }
   const sombraChao = (tam = 8) => { const p = new T.Mesh(new T.PlaneGeometry(tam, tam), new T.ShadowMaterial({ opacity: .22 })); p.rotation.x = -PI / 2; p.receiveShadow = true; return p; };
   function enquadrar(camera, obj, elev = .62, azim = .5, folga = 1.18) {
-    const box = new T.Box3().setFromObject(obj); const s = box.getSize(new T.Vector3()); const c = box.getCenter(new T.Vector3());
+    const box = caixaDe(obj); const s = box.getSize(new T.Vector3()); const c = box.getCenter(new T.Vector3());
     const raio = box.getBoundingSphere(new T.Sphere()).radius * folga;
     const dist = raio / Math.sin(camera.fov * PI / 360) * .66;
     camera.position.set(c.x + Math.sin(azim) * Math.cos(elev) * dist, c.y + Math.sin(elev) * dist, c.z + Math.cos(azim) * Math.cos(elev) * dist);
@@ -529,6 +902,17 @@
       return CACHE[id];
     } catch (e) { return null; }
   }
+
+  /* imagens <img data-p3d="id"> sem src são preenchidas uma de cada vez, sem travar a página */
+  const fila = []; let ocupado = false;
+  function processar() {
+    if (ocupado) return; ocupado = true;
+    const passo = () => { const img = fila.shift(); if (!img) { ocupado = false; return; } if (img.isConnected && !img.getAttribute('src')) { const src = thumb(img.dataset.p3d); if (src) img.src = src; } setTimeout(passo, 0); };
+    setTimeout(passo, 30);
+  }
+  function procurar(raiz) { if (raiz.matches && raiz.matches('img[data-p3d]:not([src])')) fila.push(raiz); if (raiz.querySelectorAll) raiz.querySelectorAll('img[data-p3d]:not([src])').forEach(i => fila.push(i)); if (fila.length) processar(); }
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) procurar(n); }))).observe(document.documentElement, { childList: true, subtree: true });
+  if (document.readyState !== 'loading') procurar(document.body); else document.addEventListener('DOMContentLoaded', () => procurar(document.body));
 
   /* ---------- visualizador girando (um só, reaproveitado) ---------- */
   let V = null;
@@ -568,12 +952,18 @@
     const pe = new T.Mesh(new T.CylinderGeometry(1.2, 1.6, .5, 64), M.marinho()); pe.position.y = -.45; cena.add(pe);
     const vagas = ids.map((id, i) => {
       const vaga = new T.Group(); const a = i * PASSO; vaga.position.set(Math.sin(a) * RAIO, 0, Math.cos(a) * RAIO); vaga.rotation.y = a;
-      const obj = criar(id) || new T.Group();
-      const box = new T.Box3().setFromObject(obj); const s = box.getSize(new T.Vector3());
-      const k = Math.min(1.75 / Math.max(s.x, s.z, 1.2), 1.15 / s.y); obj.scale.setScalar(k);
-      const interno = new T.Group(); interno.add(obj); vaga.add(interno); giro.add(vaga);
-      return { vaga, interno };
+      const interno = new T.Group(); vaga.add(interno); giro.add(vaga);
+      return { vaga, interno, id };
     });
+    const ordem = [0]; for (let k = 1; ordem.length < N; k++) { if (k < N) ordem.push(k); if (N - k > k) ordem.push(N - k); }
+    const montarVaga = () => {
+      const i = ordem.shift(); if (i == null) return; const v = vagas[i];
+      const obj = criar(v.id) || new T.Group();
+      const box = caixaDe(obj); const s = box.getSize(new T.Vector3());
+      const k = Math.min(1.75 / Math.max(s.x, s.z, 1.2), 1.15 / Math.max(s.y, .01)); obj.scale.setScalar(k);
+      v.interno.add(obj); setTimeout(montarVaga, 30);
+    };
+    montarVaga();
     let atual = 0, rot = 0, alvo = 0, arrastando = false, x0 = 0, rot0 = 0, ultimoToque = performance.now(), visivel = true, raf = 0, tAnt = performance.now();
     const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
     function tamanho() {
@@ -633,5 +1023,5 @@
     return r ? r[1] : null;
   }
 
-  FT.p3d = { MODELOS: MODELOS.map(m => ({ id: m[0], nome: m[1] })), criar, thumb, mostrar, esconder, mesa, modeloDe, existe: id => !!porId[id] };
+  FT.p3d = { MODELOS: MODELOS.map(m => ({ id: m[0], nome: m[1] })), criar, thumb, pronto: id => CACHE[id] || null, mostrar, esconder, mesa, modeloDe, existe: id => !!porId[id] };
 })();

@@ -21,12 +21,13 @@
   function seloStatus(res) { const s = store.status(res); return `<span class="selo selo-${s.id}"><span aria-hidden="true">${s.icone}</span>${s.rotulo}</span>`; }
   const corMargem = res => !res.valido ? '' : res.prejuizo ? 'cor-ruim' : res.abaixoMeta ? 'cor-atencao' : 'cor-ok';
   /* Imagem do prato: foto do usuário, senão a ilustração 3D que combina com o nome, senão o ícone */
-  const img3d = item => { const id = FT.p3d && FT.p3d.modeloDe(item); return id ? FT.p3d.thumb(id) : null; };
+  const img3d = item => { const id = FT.p3d && FT.p3d.modeloDe(item); return id ? { id, src: FT.p3d.pronto(id) } : null; };
+  const tag3d = (t, alt) => `<img class="p3d" data-p3d="${t.id}"${t.src ? ` src="${t.src}"` : ''} alt="${alt}">`;
   function fotoHtml(item, classe = 'foto-prato') {
     const t = item.foto ? null : img3d(item);
-    return `<div class="${classe}${t ? ' tem-3d' : ''}">${item.foto ? `<img src="${item.foto}" alt="Foto de ${esc(item.nome)}">` : t ? `<img class="p3d" src="${t}" alt="Ilustração 3D de ${esc(item.nome)}">` : `<span class="prato-base"></span><span class="emoji" aria-hidden="true">${item.emoji || '🍽️'}</span>`}</div>`;
+    return `<div class="${classe}${t ? ' tem-3d' : ''}">${item.foto ? `<img src="${item.foto}" alt="Foto de ${esc(item.nome)}">` : t ? tag3d(t, 'Ilustração 3D de ' + esc(item.nome)) : `<span class="prato-base"></span><span class="emoji" aria-hidden="true">${item.emoji || '🍽️'}</span>`}</div>`;
   }
-  function miniFoto(item) { const t = item.foto ? null : img3d(item); return `<span class="mini${t ? ' tem-3d' : ''}">${item.foto ? `<img src="${item.foto}" alt="">` : t ? `<img src="${t}" alt="">` : (item.emoji || '🍽️')}</span>`; }
+  function miniFoto(item) { const t = item.foto ? null : img3d(item); return `<span class="mini${t ? ' tem-3d' : ''}">${item.foto ? `<img src="${item.foto}" alt="">` : t ? tag3d(t, '') : (item.emoji || '🍽️')}</span>`; }
 
   /* Reduz a foto para no máximo 640 px e salva como JPEG, para caber no armazenamento do navegador */
   function lerFoto(file) {
