@@ -47,10 +47,11 @@ body { background: #fff; }
   background: radial-gradient(circle, rgba(255,255,255,.07) 0 24%, transparent 24.4% 46%, rgba(227,192,109,.35) 46.3% 46.8%, transparent 47.1%) padding-box, radial-gradient(circle at 50% 35%, #1B2A55, #0B1530 70%) padding-box, var(--ouro-metal) border-box;
   box-shadow: 0 30px 60px rgba(0, 0, 0, .45), inset 0 0 40px rgba(0, 0, 0, .45); transform: translate(-50%, -50%) rotate(var(--rot)); transition: transform 1s cubic-bezier(.65, 0, .25, 1); }
 .prato-mesa { --s: .82; position: absolute; left: 50%; top: 50%; width: 29%; aspect-ratio: 1; margin: -14.5% 0 0 -14.5%; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 50%;
-  transform: rotate(var(--a)) translateY(125%) rotate(calc(-1 * (var(--a) + var(--rot)))) scale(var(--s)); transition: transform 1s cubic-bezier(.65, 0, .25, 1), opacity .6s, filter .6s; opacity: .78; filter: saturate(.85); }
+  transform: rotate(var(--a)) translateY(128%) rotate(calc(-1 * (var(--a) + var(--rot)))) scale(var(--s)); transition: transform 1s cubic-bezier(.65, 0, .25, 1), opacity .6s, filter .6s; opacity: .78; filter: saturate(.85); }
 .prato-mesa:hover { opacity: 1; }
 .prato-mesa.ativo { --s: 1.45; opacity: 1; filter: none; z-index: 2; cursor: default; }
-.prato-mesa img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; transform: scale(1.28); filter: drop-shadow(0 12px 14px rgba(0, 0, 0, .4)); }
+.prato-mesa img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; pointer-events: none; border: 3px solid rgba(255, 255, 255, .92); box-shadow: 0 0 0 2px rgba(227, 192, 109, .55), 0 12px 22px rgba(0, 0, 0, .45); background: #fff; }
+.prato-mesa.ativo img { border-width: 4px; box-shadow: 0 0 0 3px var(--ouro-claro), 0 18px 34px rgba(0, 0, 0, .5); }
 .prato-mesa .emoji-grande { font-size: 3rem; }
 .mesa-centro { position: absolute; left: 50%; top: 45.5%; width: 17%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; display: grid; place-items: center; background: var(--ouro-metal); color: var(--azul-950); font-weight: 800; font-size: clamp(.9rem, 2.4vw, 1.2rem); letter-spacing: -.02em; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .mesa-disco, .prato-mesa, .hero { transition: none; } }
@@ -198,6 +199,7 @@ body { background: #fff; }
 .rodape { background: var(--azul-950); color: var(--azul-200); padding: 2rem 0; }
 .rodape-in { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .rodape p { margin: 0; max-width: 560px; }
+.rodape a:not(.logo) { color: var(--ouro-claro); }
 .logo-claro { color: #fff; }
 
 /* Diálogo */

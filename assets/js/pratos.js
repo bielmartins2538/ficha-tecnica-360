@@ -1,4 +1,4 @@
-/* Ficha Técnica 360 · Imagens ilustrativas dos pratos (arquivos fixos em assets/img/pratos)
+/* Ficha Técnica 360 · Fotos ilustrativas dos pratos (assets/img/pratos; créditos em creditos.html)
  * Expõe: FT.pratos.MODELOS, FT.pratos.modeloDe(item), FT.pratos.src(id)
  */
 (function () {

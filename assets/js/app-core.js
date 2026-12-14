@@ -20,12 +20,12 @@
   const grupo = (input, { pre, suf } = {}) => `<div class="input-grupo">${pre ? `<span class="prefixo">${pre}</span>` : ''}${input}${suf ? `<span class="sufixo">${suf}</span>` : ''}</div>`;
   function seloStatus(res) { const s = store.status(res); return `<span class="selo selo-${s.id}"><span aria-hidden="true">${s.icone}</span>${s.rotulo}</span>`; }
   const corMargem = res => !res.valido ? '' : res.prejuizo ? 'cor-ruim' : res.abaixoMeta ? 'cor-atencao' : 'cor-ok';
-  /* Imagem do prato: foto do usuário, senão a ilustração que combina com o nome, senão o ícone */
+  /* Imagem do prato: foto do usuário, senão a foto ilustrativa que combina com o nome, senão o ícone */
   const imgPrato = item => { const id = FT.pratos && FT.pratos.modeloDe(item); return id ? FT.pratos.src(id) : null; };
   const tagImg = (src, alt) => `<img class="pimg" src="${src}" alt="${alt}" loading="lazy" decoding="async">`;
   function fotoHtml(item, classe = 'foto-prato') {
     const t = item.foto ? null : imgPrato(item);
-    return `<div class="${classe}${t ? ' tem-img' : ''}">${item.foto ? `<img src="${item.foto}" alt="Foto de ${esc(item.nome)}">` : t ? tagImg(t, 'Ilustração de ' + esc(item.nome)) : `<span class="prato-base"></span><span class="emoji" aria-hidden="true">${item.emoji || '🍽️'}</span>`}</div>`;
+    return `<div class="${classe}${t ? ' tem-img' : ''}">${item.foto ? `<img src="${item.foto}" alt="Foto de ${esc(item.nome)}">` : t ? tagImg(t, 'Foto ilustrativa de ' + esc(item.nome)) : `<span class="prato-base"></span><span class="emoji" aria-hidden="true">${item.emoji || '🍽️'}</span>`}</div>`;
   }
   function miniFoto(item) { const t = item.foto ? null : imgPrato(item); return `<span class="mini${t ? ' tem-img' : ''}">${item.foto ? `<img src="${item.foto}" alt="">` : t ? tagImg(t, '') : (item.emoji || '🍽️')}</span>`; }
 

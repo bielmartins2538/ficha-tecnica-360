@@ -27,7 +27,7 @@ Depois abra http://localhost:5360.
 | `assets/js/taco.js` | Recorte de 51 alimentos da TACO 4ª ed. (NEPA/UNICAMP) |
 | `assets/js/demo.js` | Segmentos e kits de dados fictícios (sushi, pizza, lanches, marmitas, cozinha geral) |
 | `assets/js/store.js` | Armazenamento no navegador (localStorage) e regras de negócio |
-| `assets/js/pratos.js` + `assets/img/pratos/` | Imagens ilustrativas fixas de cada prato (geradas uma vez a partir de modelos feitos em código). A imagem é escolhida pelo nome do prato ou no campo "Imagem do prato" da ficha |
+| `assets/js/pratos.js` + `assets/img/pratos/` | Fotos reais ilustrativas de cada prato (Unsplash e Wikimedia Commons, recortadas em quadrado). A foto é escolhida pelo nome do prato ou no campo "Imagem do prato" da ficha. Créditos e licenças em `creditos.html` |
 | `assets/js/app-core.js`, `app-telas.js`, `app-telas2.js` | Navegação, componentes e telas do app |
 
 ## Fórmulas
@@ -44,7 +44,7 @@ Depois abra http://localhost:5360.
 ## Limites deste protótipo
 
 - Não há servidor nem contas: os dados ficam só no navegador. O botão "Criar conta" explica isso e não cria nada.
-- As imagens dos pratos são ilustrações, não fotos. A foto enviada pelo usuário sempre tem prioridade.
+- As fotos dos pratos são ilustrativas (de bancos de imagem livres), não de um restaurante real. A foto enviada pelo usuário sempre tem prioridade. Créditos em `creditos.html`.
 - Os planos aparecem como "A definir". Para publicar valores, preencha `PLANOS` em `assets/js/site.js`.
 - A TACO não traz açúcares totais nem adicionados: esses campos ficam em branco na tabela nutricional.
 - Itens sem correspondência na TACO são sinalizados e não entram na soma. Confira o rótulo final com um nutricionista.
