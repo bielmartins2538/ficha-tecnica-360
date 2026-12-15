@@ -140,16 +140,21 @@
     const res = calc.resultado({ preco, cmv, cfg: S.cfg, canal });
     res.ingredientes = ing.porPorcao; res.ingredientesTotal = ing.total; res.embalagens = emb;
     res.vende = preco > 0;
-    res.abaixoMeta = res.valido && res.margem < S.cfg.metaMargem / 100;
+    // duas metas: margem mínima e CMV máximo (o CMV % não pode passar do máximo desejado)
+    const metaM = S.cfg.metaMargem / 100, cmvMax = (S.cfg.metaCMV || 0) / 100;
+    res.margemBaixa = res.valido && res.margem < metaM;
+    res.cmvAlto = res.valido && cmvMax > 0 && res.cmvPct > cmvMax + 1e-9;
+    res.cmvMax = cmvMax;
+    res.abaixoMeta = res.margemBaixa || res.cmvAlto;
     res.prejuizo = res.valido && res.lucro < 0;
-    const ideal = res.sugerido(S.cfg.metaMargem / 100);
-    res.sugeridoMeta = calc.arredondaPreco(ideal);
+    res.sugeridoMeta = calc.arredondaPreco(calc.precoMetas(res, metaM, cmvMax));
     return res;
   }
 
   function status(res) {
     if (!res.vende) return { id: 'nv', rotulo: 'Não vendido', icone: '–' };
     if (res.prejuizo) return { id: 'ruim', rotulo: 'Prejuízo', icone: '✕' };
+    if (res.cmvAlto && !res.margemBaixa) return { id: 'atencao', rotulo: 'CMV alto', icone: '!' };
     if (res.abaixoMeta) return { id: 'atencao', rotulo: 'Abaixo da meta', icone: '!' };
     return { id: 'ok', rotulo: 'Na meta', icone: '✓' };
   }

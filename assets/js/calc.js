@@ -72,7 +72,8 @@
    * Margem contribuição = preço − custos variáveis
    * Lucro (sobra)       = margem de contribuição − preço × custo operacional %
    * Margem              = lucro ÷ preço
-   * Preço sugerido(m)   = (CMV + frete) ÷ (1 − imposto − taxa − operacional − m) */
+   * Preço sugerido(m)   = (CMV + frete) ÷ (1 − imposto − taxa − operacional − m)
+   * Preço pelo CMV(c)   = CMV ÷ c   (menor preço em que o CMV % fica em até c) */
   function resultado({ preco, cmv, cfg, canal }) {
     const t = taxasCanal(cfg, canal);
     const op = (cfg.custoOperacionalPct || 0) / 100;
@@ -81,6 +82,7 @@
       const den = 1 - t.imposto - t.taxa - op - m;
       return den > 0.02 ? (cmv + t.frete) / den : null;
     };
+    out.precoCMV = c => c > 0 ? cmv / c : null;
     if (!(preco > 0)) return Object.assign(out, { valido: false });
     out.valido = true;
     out.imposto = preco * t.imposto;
@@ -102,13 +104,26 @@
     return v <= inteiro + 0.9 ? inteiro + 0.9 : inteiro + 1.9;
   }
 
-  /* Três preços prontos: mínimo (lucro zero), ideal (meta) e alta margem (meta + 10 p.p.) */
-  function tresPrecos(res, metaMargem) {
-    const m = metaMargem / 100;
+  /* Preço que cumpre as duas metas: o maior entre o da meta de margem e o do CMV máximo.
+   * Se a margem for impossível (taxas demais), não há preço. */
+  function precoMetas(res, margem, cmvMax) {
+    const pm = res.sugerido(margem);
+    if (pm == null) return null;
+    const pc = cmvMax > 0 ? res.precoCMV(cmvMax) : null;
+    return pc != null && pc > pm ? pc : pm;
+  }
+
+  /* Três preços prontos:
+   * Mínimo = lucro zero · Ideal = meta de margem E CMV até o máximo · Alta = meta + 10 pontos E CMV 5 pontos abaixo do máximo */
+  function tresPrecos(res, metaMargem, metaCMV) {
+    const m = metaMargem / 100, c = metaCMV > 0 ? metaCMV / 100 : 0;
+    const pct = v => String(Math.round(v * 10) / 10).replace('.', ',') + '%';
+    const comCMV = c ? ` e CMV de até ${pct(metaCMV)}` : '';
+    const comCMVa = c > 0.06 ? ` e CMV de até ${pct(metaCMV - 5)}` : '';
     return [
-      { id: 'minimo', rotulo: 'Mínimo', desc: 'lucro zero após todos os custos', valor: arredondaPreco(res.sugerido(0)) },
-      { id: 'ideal', rotulo: 'Ideal', desc: 'atinge a meta de margem', valor: arredondaPreco(res.sugerido(m)) },
-      { id: 'alta', rotulo: 'Alta margem', desc: 'meta + 10 pontos', valor: arredondaPreco(res.sugerido(m + 0.10)) }
+      { id: 'minimo', rotulo: 'Mínimo', desc: 'lucro zero depois de pagar todos os custos', valor: arredondaPreco(res.sugerido(0)) },
+      { id: 'ideal', rotulo: 'Ideal', desc: `margem de ${pct(metaMargem)}${comCMV}`, valor: arredondaPreco(precoMetas(res, m, c)) },
+      { id: 'alta', rotulo: 'Alta margem', desc: `margem de ${pct(metaMargem + 10)}${comCMVa}`, valor: arredondaPreco(precoMetas(res, m + 0.10, c > 0.06 ? c - 0.05 : 0)) }
     ];
   }
 
@@ -166,5 +181,5 @@
   }
 
   FT.fmt = fmt;
-  FT.calc = { UNIDADES, fator, linha, custoIngredientes, custoEmbalagens, taxasCanal, resultado, arredondaPreco, tresPrecos, pontoEquilibrio, VD, nutricao, gramasLinha };
+  FT.calc = { UNIDADES, fator, linha, custoIngredientes, custoEmbalagens, taxasCanal, resultado, arredondaPreco, precoMetas, tresPrecos, pontoEquilibrio, VD, nutricao, gramasLinha };
 })();

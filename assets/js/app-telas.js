@@ -35,7 +35,7 @@
           ${atencao.length ? `<div class="lista-itens">${atencao.slice(0, 8).map(x => `
             <div class="item-linha">
               <span class="ficha-nome">${miniFoto(x.f)}</span>
-              <div><div class="tit">${esc(x.f.nome)}</div><div class="det">${nomeCanal(x.canal)} · margem <b class="${corMargem(x.r)}">${fmt.pct(x.r.margem)}</b> · preço ${fmt.brl(x.r.preco)}${x.r.sugeridoMeta ? ` → sugerido <b>${fmt.brl(x.r.sugeridoMeta)}</b> (+${fmt.brl(x.r.sugeridoMeta - x.r.preco)} por venda)` : ''}</div></div>
+              <div><div class="tit">${esc(x.f.nome)}</div><div class="det">${nomeCanal(x.canal)} · margem <b class="${corMargem(x.r)}">${fmt.pct(x.r.margem)}</b>${x.r.cmvAlto ? ` · CMV <b class="cor-atencao">${fmt.pct(x.r.cmvPct)}</b>` : ''} · preço ${fmt.brl(x.r.preco)}${x.r.sugeridoMeta ? ` → sugerido <b>${fmt.brl(x.r.sugeridoMeta)}</b> (+${fmt.brl(x.r.sugeridoMeta - x.r.preco)} por venda)` : ''}</div></div>
               <div class="acoes">${x.r.sugeridoMeta ? `<button class="btn btn-primario btn-sm" data-aplicar="${x.f.id}|${x.canal}|${x.r.sugeridoMeta}">Aplicar ${fmt.brl(x.r.sugeridoMeta)}</button>` : ''}<a class="btn btn-claro btn-sm" href="#/fichas/${x.f.id}">Abrir</a></div>
             </div>`).join('')}</div>${atencao.length > 8 ? `<p class="small muted" style="margin:.7rem 0 0">E mais ${atencao.length - 8} itens. <a href="#/cardapio">Ver no cardápio</a></p>` : ''}`
           : '<div class="vazio"><div class="ic">✅</div>Todas as fichas estão na meta de margem.</div>'}
@@ -151,10 +151,11 @@
   function resumoCanal(f, canal) {
     const r = store.fichaCalc(f, canal);
     const S = store.get();
-    const tres = calc.tresPrecos(r, S.cfg.metaMargem);
+    const tres = calc.tresPrecos(r, S.cfg.metaMargem, S.cfg.metaCMV);
+    const emUso = p => r.valido && p.valor != null && Math.abs(p.valor - r.preco) < 0.005;
     const linha = (rot, v, cls = '') => `<div class="linha ${cls}"><span>${rot}</span><span>${v}</span></div>`;
     return `
-      ${r.valido ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem">${seloStatus(r)}<span class="small muted">CMV <b class="num">${fmt.pct(r.cmvPct)}</b></span></div>` : '<p class="small muted" style="margin:0">Sem preço neste canal. Informe um preço ou escolha uma sugestão.</p>'}
+      ${r.valido ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem">${seloStatus(r)}<span class="small muted" title="CMV = custo da ficha ÷ preço de venda">CMV <b class="num ${r.cmvAlto ? 'cor-atencao' : ''}">${fmt.pct(r.cmvPct)}</b>${r.cmvMax ? ` <span class="tiny">(máx. ${fmt.pct(r.cmvMax, 0)})</span>` : ''}</span></div>` : '<p class="small muted" style="margin:0">Sem preço neste canal. Informe um preço ou escolha uma sugestão.</p>'}
       ${linha('Ingredientes (porção)', fmt.brl(r.ingredientes))}
       ${linha('Embalagens', fmt.brl(r.embalagens))}
       ${linha('<b>Custo da ficha (CMV)</b>', `<b>${fmt.brl(r.cmv)}</b>`)}
@@ -165,9 +166,10 @@
       ${linha(`Margem de contribuição`, `${fmt.brl(r.mc)} · ${fmt.pct(r.mcPct)}`)}
       ${linha(`Despesas fixas (${fmt.pct(r.opPct, 0)})`, fmt.brl(r.operacional))}
       ${linha('<b>Lucro por venda</b>', `<b class="${r.lucro < 0 ? 'cor-ruim' : ''}">${fmt.brl(r.lucro)}</b>`, 'forte')}
-      ${linha('<b>Margem</b>', `<b class="${corMargem(r)}">${fmt.pct(r.margem)}</b>`)}` : ''}
+      ${linha('<b>Margem</b> <span class="tiny muted">(lucro ÷ preço)</span>', `<b class="${corMargem(r)}">${fmt.pct(r.margem)}</b>`)}` : ''}
       <span class="rotulo">Preços sugeridos</span>
-      <div class="precos3">${tres.map(p => `<button type="button" class="preco3 ${p.id === 'ideal' ? 'ideal' : ''}" data-aplicar-preco="${canal}|${p.valor || ''}" ${p.valor ? '' : 'disabled'} title="${esc(p.desc)}"><span class="r">${p.rotulo}</span><span class="v">${p.valor ? fmt.brl(p.valor) : 'inviável'}</span></button>`).join('')}</div>`;
+      <div class="precos3">${tres.map(p => `<button type="button" class="preco3 ${p.id === 'ideal' ? 'ideal' : ''} ${emUso(p) ? 'atual' : ''}" aria-pressed="${emUso(p)}" data-aplicar-preco="${canal}|${p.valor || ''}" ${p.valor ? '' : 'disabled'} title="${esc(p.desc)}"><span class="r">${p.rotulo}</span><span class="v">${p.valor ? fmt.brl(p.valor) : 'inviável'}</span><span class="d">${emUso(p) ? '✓ em uso' : esc(p.desc)}</span></button>`).join('')}</div>
+      <p class="tiny muted" style="margin:.4rem 0 0">Toque num preço para usar, ou digite qualquer valor no campo Preço de venda.</p>`;
   }
 
   function telaEditorFicha(id) {
@@ -262,7 +264,8 @@
             <li><code>Frete do item</code> = frete absorvido por pedido ÷ itens por pedido (só no delivery)</li>
             <li><code>Margem de contribuição</code> = preço − CMV − frete do item − preço × (impostos + taxa)</li>
             <li><code>Lucro</code> = margem de contribuição − preço × despesas fixas %; <code>Margem</code> = lucro ÷ preço</li>
-            <li><code>Sugerido</code> = (CMV + frete) ÷ (1 − impostos − taxa − despesas fixas − margem desejada), arredondado para ,90. Mínimo: lucro zero; ideal: meta de ${n2(S.cfg.metaMargem)}%; alta: meta + 10 pontos.</li>
+            <li><code>Sugerido</code> = (CMV + frete) ÷ (1 − impostos − taxa − despesas fixas − margem desejada), arredondado para ,90. Mínimo: lucro zero; ideal: margem de ${n2(S.cfg.metaMargem)}% e CMV de até ${n2(S.cfg.metaCMV)}% (vale o maior dos dois preços; o do CMV é custo da ficha ÷ ${n2(S.cfg.metaCMV)}%); alta: margem de ${n2(S.cfg.metaMargem + 10)}% e CMV de até ${n2(S.cfg.metaCMV - 5)}%.</li>
+            <li><code>Margem</code> = lucro por venda ÷ preço de venda. <code>CMV %</code> = custo da ficha ÷ preço de venda. O CMV diz quanto do preço vai para ingredientes e embalagens; a margem diz quanto sobra para você depois de pagar tudo.</li>
           </ul><p class="tiny" style="margin:.4rem 0 0">Premissas atuais: impostos ${n2(S.cfg.impostoPct)}%, cartão ${n2(S.cfg.taxaCartaoPct)}%, aplicativo ${n2(S.cfg.taxaAppPct)}%, frete ${fmt.brl(S.cfg.freteAbsorvido)} por pedido de ${n2(S.cfg.itensPorPedido)} itens, despesas fixas ${n2(S.cfg.custoOperacionalPct)}%. <a href="#/config">Alterar</a></p></div></details>
         </aside>
       </div>`,

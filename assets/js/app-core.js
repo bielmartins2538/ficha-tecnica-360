@@ -20,7 +20,7 @@
   const campoNum = (attrs, val, extra = '') => `<input class="input num" inputmode="decimal" autocomplete="off" ${attrs} value="${esc(n2(val))}" ${extra}>`;
   const grupo = (input, { pre, suf } = {}) => `<div class="input-grupo">${pre ? `<span class="prefixo">${pre}</span>` : ''}${input}${suf ? `<span class="sufixo">${suf}</span>` : ''}</div>`;
   function seloStatus(res) { const s = store.status(res); return `<span class="selo selo-${s.id}"><span aria-hidden="true">${s.icone}</span>${s.rotulo}</span>`; }
-  const corMargem = res => !res.valido ? '' : res.prejuizo ? 'cor-ruim' : res.abaixoMeta ? 'cor-atencao' : 'cor-ok';
+  const corMargem = res => !res.valido ? '' : res.prejuizo ? 'cor-ruim' : (res.margemBaixa != null ? res.margemBaixa : res.abaixoMeta) ? 'cor-atencao' : 'cor-ok';
   /* Imagem do prato: foto do usuário, senão a foto ilustrativa que combina com o nome, senão o ícone */
   const imgPrato = item => { const id = FT.pratos && FT.pratos.modeloDe(item); return id ? FT.pratos.src(id) : null; };
   const tagImg = (src, alt) => `<img class="pimg" src="${src}" alt="${alt}" loading="lazy" decoding="async">`;
@@ -279,7 +279,7 @@
         </div>
       </section>
       <section class="card"><div class="card-titulo"><h2>Metas</h2></div>
-        <div class="campos">${num('metaMargem', 'Meta de margem', '%', '', 'Fichas abaixo dela ganham destaque')}${num('metaCMV', 'CMV máximo desejado', '%', '', 'Usado como referência nos relatórios')}${num('alertaAumentoPct', 'Avisar aumento a partir de', '%', '', 'Variação entre as duas últimas compras')}</div>
+        <div class="campos">${num('metaMargem', 'Meta de margem', '%', '', 'Fichas abaixo dela ganham destaque')}${num('metaCMV', 'CMV máximo desejado', '%', '', 'O preço Ideal nunca deixa o CMV passar disso')}${num('alertaAumentoPct', 'Avisar aumento a partir de', '%', '', 'Variação entre as duas últimas compras')}</div>
       </section>
       <section class="card"><div class="card-titulo"><h2>Taxas e custos sobre a venda</h2><span class="selo selo-ouro">Premissas</span></div>
         <div class="campos">

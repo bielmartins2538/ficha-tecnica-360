@@ -231,8 +231,10 @@
   function atualizarDemo() {
     const r = calcularDemo();
     r.linhas.forEach((c, i) => { const el = $(`[data-custo="${i}"]`); if (el) el.textContent = fmt.brl(c / (D.rendimento > 0 ? D.rendimento : 1)); });
-    const tres = calc.tresPrecos(r, D.cfg.metaMargem);
-    const st = !r.valido ? null : r.lucro < 0 ? ['ruim', '✕', 'Prejuízo'] : r.margem < D.cfg.metaMargem / 100 ? ['atencao', '!', 'Abaixo da meta'] : ['ok', '✓', 'Na meta'];
+    const tres = calc.tresPrecos(r, D.cfg.metaMargem, D.cfg.metaCMV);
+    const emUso = p => r.valido && p.valor != null && Math.abs(p.valor - r.preco) < 0.005;
+    const cmvAlto = r.valido && D.cfg.metaCMV > 0 && r.cmvPct > D.cfg.metaCMV / 100 + 1e-9;
+    const st = !r.valido ? null : r.lucro < 0 ? ['ruim', '✕', 'Prejuízo'] : r.margem < D.cfg.metaMargem / 100 ? ['atencao', '!', 'Abaixo da meta'] : cmvAlto ? ['atencao', '!', 'CMV alto'] : ['ok', '✓', 'Na meta'];
     $('#demoRes').innerHTML = `
       <div class="metricas">
         <div class="metrica"><span class="rot">Custo da ficha (porção)</span><span class="val">${fmt.brl(r.cmv)}</span></div>
@@ -240,10 +242,10 @@
         <div class="metrica"><span class="rot">Sobra por venda</span><span class="val ${r.lucro < 0 ? 'cor-ruim' : ''}">${fmt.brl(r.lucro)}</span></div>
         <div class="metrica"><span class="rot">Margem</span><span class="val">${fmt.pct(r.margem)}</span></div>
       </div>
-      ${st ? `<p><span class="selo selo-${st[0]}"><span aria-hidden="true">${st[1]}</span>${st[2]}</span> <span class="small muted">meta de ${n2(D.cfg.metaMargem)}%</span></p>` : '<p class="small muted">Informe um preço de venda para ver CMV e margem.</p>'}
+      ${st ? `<p><span class="selo selo-${st[0]}"><span aria-hidden="true">${st[1]}</span>${st[2]}</span> <span class="small muted">meta de ${n2(D.cfg.metaMargem)}% de margem e CMV de até ${n2(D.cfg.metaCMV)}%</span></p>` : '<p class="small muted">Informe um preço de venda para ver CMV e margem.</p>'}
       ${r.valido ? barra(r) + '<div class="legenda">' + composicao(r).map(p => `<span><i style="background:${CORES[p.k]}"></i>${esc(p.rot)}</span>`).join('') + `<span><i style="background:${CORES.sobra}"></i>Sobra</span></div>` : ''}
       <p class="rotulo" style="margin:1rem 0 0">Preços sugeridos (toque para aplicar)</p>
-      <div class="precos3">${tres.map(p => `<button type="button" class="preco3 ${p.id === 'ideal' ? 'ideal' : ''}" data-aplicar="${p.valor || ''}" ${p.valor ? '' : 'disabled'}><span class="r">${p.rotulo}</span><span class="v">${p.valor ? fmt.brl(p.valor) : 'inviável'}</span></button>`).join('')}</div>
+      <div class="precos3">${tres.map(p => `<button type="button" class="preco3 ${p.id === 'ideal' ? 'ideal' : ''} ${emUso(p) ? 'atual' : ''}" aria-pressed="${emUso(p)}" data-aplicar="${p.valor || ''}" ${p.valor ? '' : 'disabled'}><span class="r">${p.rotulo}</span><span class="v">${p.valor ? fmt.brl(p.valor) : 'inviável'}</span><span class="d">${emUso(p) ? '✓ em uso' : esc(p.desc)}</span></button>`).join('')}</div>
       <details class="formulas">
         <summary>Ver as fórmulas</summary>
         <div class="formula" style="margin-top:.5rem"><ul>
