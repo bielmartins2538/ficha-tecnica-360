@@ -16,10 +16,55 @@
   let soMemoria = false;
   /* Usado pelo site: carrega um kit de demonstração só na memória, sem tocar nos dados salvos */
   function emMemoria(segId) { soMemoria = true; S = novoEstado(segId); return S; }
+  /* Confere os dados lidos do aparelho ou da nuvem antes de usar.
+   * Corrige tipos (texto onde devia ser número, unidade inválida, foto que não é imagem) para que
+   * dados adulterados não quebrem as telas nem injetem HTML. Dados normais passam sem mudança. */
+  const LISTAS = ['fichas', 'insumos', 'compras', 'cotacoes', 'fornecedores', 'combos', 'despesas', 'alertasLidos', 'segmentosExtra'];
+  const UN_COMPRA = ['kg', 'L', 'un'];
+  const UN_USO = ['g', 'kg', 'ml', 'L', 'un'];
+  const FOTO_OK = /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+  const DATA_OK = /^\d{4}-\d{2}-\d{2}/;
+  const numOu = (v, padrao) => typeof v === 'number' && isFinite(v) ? v : padrao;
+  const txt = v => v == null ? '' : String(v);
+  function higienizar(D) {
+    if (!D || typeof D !== 'object' || Array.isArray(D)) return null;
+    LISTAS.forEach(k => { if (!Array.isArray(D[k])) D[k] = []; });
+    LISTAS.forEach(k => { if (k !== 'alertasLidos') D[k] = D[k].filter(x => x && typeof x === 'object' && !Array.isArray(x)); });
+    D.alertasLidos = D.alertasLidos.filter(x => typeof x === 'string');
+    if (!D.cfg || typeof D.cfg !== 'object' || Array.isArray(D.cfg)) D.cfg = {};
+    Object.keys(FT.demo.CFG_PADRAO).forEach(k => {
+      const p = FT.demo.CFG_PADRAO[k];
+      if (typeof p === 'number') D.cfg[k] = numOu(D.cfg[k], p);
+      else if (D.cfg[k] === undefined) D.cfg[k] = p;
+      else if (typeof p === 'string') D.cfg[k] = txt(D.cfg[k]);
+    });
+    D.insumos.forEach(i => {
+      if (!UN_COMPRA.includes(i.unidade)) i.unidade = 'un';
+      i.preco = numOu(i.preco, 0); i.gUn = numOu(i.gUn, null);
+      const t = Number.isInteger(i.tacoId) && FT.TACO && FT.TACO.get(i.tacoId) ? i.tacoId : null;
+      i.tacoId = t; if (!['exata', 'aproximada', 'manual', 'nenhuma'].includes(i.tacoMatch)) i.tacoMatch = t ? 'manual' : 'nenhuma';
+      if (i.rotulo) {
+        const r = i.rotulo, ok = r && typeof r === 'object' && numOu(r.base, 0) > 0 && r.v && typeof r.v === 'object';
+        if (!ok) delete i.rotulo;
+        else { const v = {}; FT.calc.ROT_KEYS.forEach(k => { v[k] = numOu(r.v[k], null); }); i.rotulo = { base: r.base, v }; if (v.kcal == null) delete i.rotulo; }
+      }
+    });
+    const linhas = l => (Array.isArray(l) ? l : []).filter(x => x && typeof x === 'object').map(x => { x.qtd = numOu(x.qtd, 0); if (x.perda !== undefined) x.perda = numOu(x.perda, 0); if (x.unidade !== undefined && !UN_USO.includes(x.unidade)) delete x.unidade; return x; });
+    D.fichas.forEach(f => {
+      if (f.foto != null && !(typeof f.foto === 'string' && FOTO_OK.test(f.foto))) f.foto = null;
+      ['rendimento', 'pesoFinal', 'vendasMes', 'precoSalao', 'precoDelivery'].forEach(k => { if (f[k] != null) f[k] = numOu(f[k], null); });
+      if (!(f.rendimento > 0)) f.rendimento = 1;
+      f.ingredientes = linhas(f.ingredientes);
+      f.embalagens = linhas(f.embalagens).map(e => Object.assign(e, { canal: ['salao', 'delivery', 'ambos'].includes(e.canal) ? e.canal : 'ambos' }));
+    });
+    D.combos.forEach(c => { c.itens = (Array.isArray(c.itens) ? c.itens : []).filter(x => x && typeof x === 'object').map(x => Object.assign(x, { qtd: numOu(x.qtd, 0) })); ['precoSalao', 'precoDelivery'].forEach(k => { if (c[k] != null) c[k] = numOu(c[k], null); }); });
+    D.compras = D.compras.filter(c => DATA_OK.test(txt(c.data)) && numOu(c.qtd, 0) > 0 && numOu(c.valorTotal, -1) >= 0).map(c => Object.assign(c, { precoUnit: c.valorTotal / c.qtd }));
+    D.cotacoes = D.cotacoes.filter(c => DATA_OK.test(txt(c.data)) && numOu(c.preco != null ? c.preco : c.precoUnit, -1) >= 0);
+    D.despesas.forEach(d => { d.valor = numOu(d.valor, 0); });
+    return D;
+  }
   function load() {
-    try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
-    // completa configurações novas em dados salvos por versões anteriores
-    if (S && S.cfg) Object.keys(FT.demo.CFG_PADRAO).forEach(k => { if (S.cfg[k] === undefined) S.cfg[k] = FT.demo.CFG_PADRAO[k]; });
+    try { S = higienizar(JSON.parse(localStorage.getItem(KEY))); } catch (e) { S = null; }
     return S;
   }
   function save() {
@@ -31,8 +76,7 @@
   }
   /* Troca os dados do aparelho pelos que vieram da conta na nuvem (sem reenviar) */
   function substituir(dados) {
-    S = dados;
-    if (S && S.cfg) Object.keys(FT.demo.CFG_PADRAO).forEach(k => { if (S.cfg[k] === undefined) S.cfg[k] = FT.demo.CFG_PADRAO[k]; });
+    S = higienizar(dados);
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* sem espaço: segue só na memória */ }
     return S;
   }

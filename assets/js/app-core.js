@@ -26,9 +26,9 @@
   const tagImg = (src, alt) => `<img class="pimg" src="${src}" alt="${alt}" loading="lazy" decoding="async">`;
   function fotoHtml(item, classe = 'foto-prato') {
     const t = item.foto ? null : imgPrato(item);
-    return `<div class="${classe}${t ? ' tem-img' : ''}">${item.foto ? `<img src="${item.foto}" alt="Foto de ${esc(item.nome)}">` : t ? tagImg(t, 'Foto ilustrativa de ' + esc(item.nome)) : `<span class="prato-base"></span><span class="emoji" aria-hidden="true">${esc(item.emoji || '🍽️')}</span>`}</div>`;
+    return `<div class="${classe}${t ? ' tem-img' : ''}">${item.foto ? `<img src="${esc(item.foto)}" alt="Foto de ${esc(item.nome)}">` : t ? tagImg(t, 'Foto ilustrativa de ' + esc(item.nome)) : `<span class="prato-base"></span><span class="emoji" aria-hidden="true">${esc(item.emoji || '🍽️')}</span>`}</div>`;
   }
-  function miniFoto(item) { const t = item.foto ? null : imgPrato(item); return `<span class="mini${t ? ' tem-img' : ''}">${item.foto ? `<img src="${item.foto}" alt="">` : t ? tagImg(t, '') : (item.emoji || '🍽️')}</span>`; }
+  function miniFoto(item) { const t = item.foto ? null : imgPrato(item); return `<span class="mini${t ? ' tem-img' : ''}">${item.foto ? `<img src="${esc(item.foto)}" alt="">` : t ? tagImg(t, '') : esc(item.emoji || '🍽️')}</span>`; }
 
   /* Reduz a foto para no máximo 640 px e salva como JPEG, para caber no armazenamento do navegador */
   function lerFoto(file) {

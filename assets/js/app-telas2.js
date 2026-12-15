@@ -12,7 +12,7 @@
     nenhuma: ['selo-ruim', 'sem correspondência na TACO']
   };
   const CAMPOS_ROT = [['kcal', 'Valor energético', 'kcal'], ['carb', 'Carboidratos', 'g'], ['acucarTot', 'Açúcares totais', 'g'], ['acucarAd', 'Açúcares adicionados', 'g'], ['prot', 'Proteínas', 'g'], ['gord', 'Gorduras totais', 'g'], ['sat', 'Gorduras saturadas', 'g'], ['trans', 'Gorduras trans', 'g'], ['fibra', 'Fibras alimentares', 'g'], ['sodio', 'Sódio', 'mg']];
-  const seloTaco = ins => { if (ins.rotulo) return '<span class="selo selo-ok">rótulo da embalagem</span>'; const m = MATCH[ins.tacoId ? (ins.tacoMatch || 'exata') : 'nenhuma'] || MATCH.nenhuma; return `<span class="selo ${m[0]}">${ins.tacoId ? 'TACO ' + ins.tacoId + ' · ' : ''}${m[1]}</span>`; };
+  const seloTaco = ins => { if (ins.rotulo) return '<span class="selo selo-ok">rótulo da embalagem</span>'; const m = MATCH[ins.tacoId ? (ins.tacoMatch || 'exata') : 'nenhuma'] || MATCH.nenhuma; return `<span class="selo ${m[0]}">${ins.tacoId ? 'TACO ' + esc(ins.tacoId) + ' · ' : ''}${m[1]}</span>`; };
   /* Lista da TACO agrupada por tipo de alimento; filtro = texto da busca (sem acento e sem maiúsculas) */
   const semAcento = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const opcoesTaco = (sel, filtro = '') => {
