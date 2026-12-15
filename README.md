@@ -25,6 +25,7 @@ Depois abra http://localhost:5360.
 | `assets/css/site.css`, `assets/css/app.css` | Estilos do site e do app (inclui impressão/PDF) |
 | `assets/js/calc.js` | **Todas as fórmulas** (custo, CMV, margem, preço sugerido, ponto de equilíbrio, nutrição) |
 | `assets/js/taco.js` | TACO 4ª ed. completa (NEPA/UNICAMP): 597 alimentos em 15 grupos, gerada dos CSV do raulfdm/taco-api (MIT) |
+| `assets/js/ajuda.js` | Textos dos botões "?" (cartões de ajuda), montados com os números atuais de cada restaurante |
 | `assets/js/demo.js` | Segmentos e kits de dados fictícios (sushi, pizza, lanches, marmitas, cozinha geral) |
 | `assets/js/store.js` | Armazenamento no navegador (localStorage) e regras de negócio |
 | `assets/js/pratos.js` + `assets/img/pratos/` | Fotos reais ilustrativas de cada prato (Unsplash e Wikimedia Commons, recortadas em quadrado). A foto é escolhida pelo nome do prato ou no campo "Imagem do prato" da ficha. Créditos e licenças em `creditos.html` |

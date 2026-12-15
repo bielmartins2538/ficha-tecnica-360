@@ -199,7 +199,55 @@
     document.body.append(veu, f);
   }
 
+  /* ---------- botões "?" de ajuda ----------
+   * aj('chave') devolve o botão; o texto fica em FT.ajuda (assets/js/ajuda.js) */
+  const aj = k => FT.ajuda && FT.ajuda[k] ? `<button type="button" class="aj" data-aj="${k}" aria-label="Ajuda: ${esc(FT.ajuda[k].t)}" aria-haspopup="dialog" aria-expanded="false"></button>` : '';
+  let ajBtn = null;
+  function fecharAjuda(devolverFoco) {
+    const c = document.getElementById('ajCard'); if (c) c.remove();
+    if (ajBtn) { ajBtn.setAttribute('aria-expanded', 'false'); if (devolverFoco && ajBtn.isConnected) ajBtn.focus(); }
+    ajBtn = null;
+  }
+  function posicionarAjuda() {
+    const card = document.getElementById('ajCard'); if (!card || !ajBtn) return;
+    if (!ajBtn.isConnected) { fecharAjuda(); return; }
+    if (innerWidth < 640) { card.classList.add('folha'); card.style.cssText = ''; return; }
+    card.classList.remove('folha');
+    const r = ajBtn.getBoundingClientRect(), w = Math.min(340, innerWidth - 24);
+    card.style.width = w + 'px';
+    const h = card.offsetHeight;
+    const left = Math.max(12, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 12));
+    let top = r.bottom + 8;
+    if (top + h > innerHeight - 12) top = r.top - h - 8 >= 12 ? r.top - h - 8 : Math.max(12, innerHeight - h - 12);
+    card.style.left = left + 'px'; card.style.top = top + 'px';
+  }
+  function abrirAjuda(btn) {
+    const item = FT.ajuda && FT.ajuda[btn.dataset.aj]; if (!item) return;
+    if (ajBtn === btn) { fecharAjuda(true); return; }
+    fecharAjuda();
+    const S = store.get() || { cfg: {} };
+    const card = document.createElement('div');
+    card.id = 'ajCard'; card.className = 'aj-card'; card.tabIndex = -1;
+    card.setAttribute('role', 'dialog'); card.setAttribute('aria-labelledby', 'ajTit');
+    card.innerHTML = `<div class="aj-topo"><b id="ajTit">${esc(item.t)}</b><button type="button" class="aj-fechar" aria-label="Fechar ajuda">✕</button></div><div class="aj-corpo">${item.h(S, S.cfg || {})}</div>`;
+    (btn.closest('dialog') || document.body).append(card);
+    ajBtn = btn; btn.setAttribute('aria-expanded', 'true');
+    posicionarAjuda();
+    card.focus({ preventScroll: true });
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('.aj');
+    if (b) { e.preventDefault(); e.stopPropagation(); abrirAjuda(b); return; }
+    const card = e.target.closest('#ajCard');
+    if (card) { if (e.target.closest('.aj-fechar')) fecharAjuda(true); else if (e.target.closest('a')) fecharAjuda(); return; }
+    if (ajBtn) fecharAjuda();
+  }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && ajBtn) { e.preventDefault(); e.stopPropagation(); fecharAjuda(true); } }, true);
+  addEventListener('scroll', posicionarAjuda, { passive: true, capture: true });
+  addEventListener('resize', posicionarAjuda);
+
   function render() {
+    fecharAjuda();
     const S = store.get();
     if (!S) { boasVindas(); return; }
     const { tela, params } = rota();
@@ -263,14 +311,15 @@
   /* ---------- configurações ---------- */
   telas.config = () => {
     const S = store.get(); const c = S.cfg;
-    const num = (id, rot, suf, pre, ajuda) => `<div class="campo"><label for="c_${id}">${rot}</label>${grupo(campoNum(`id="c_${id}" data-cfg="${id}"`, c[id]), { suf, pre })}${ajuda ? `<span class="ajuda">${ajuda}</span>` : ''}</div>`;
+    const AJ_CFG = { metaMargem: 'metaMargem', metaCMV: 'metaCMV', alertaAumentoPct: 'alertaAumento', impostoPct: 'impostoPct', taxaCartaoPct: 'taxaCartao', taxaAppPct: 'taxaApp', freteAbsorvido: 'frete', itensPorPedido: 'itensPedido', custoOperacionalPct: 'despesasPct', mixDeliveryPct: 'mixConfig' };
+    const num = (id, rot, suf, pre, ajuda) => `<div class="campo"><label for="c_${id}">${rot}</label>${aj(AJ_CFG[id])}${grupo(campoNum(`id="c_${id}" data-cfg="${id}"`, c[id]), { suf, pre })}${ajuda ? `<span class="ajuda">${ajuda}</span>` : ''}</div>`;
     return {
       titulo: 'Configurações',
       html: `
       <section class="card"><div class="card-titulo"><h2>Seu negócio</h2></div>
         <div class="campos">
           <div class="campo largo"><label for="c_negocio">Nome do negócio</label><input class="input" id="c_negocio" value="${esc(c.negocio)}"></div>
-          <div class="campo largo"><label for="c_seg">Tipo de cozinha</label><select class="input" id="c_seg">${store.segmentos().map(s => `<option value="${s.id}" ${s.id === c.segmento ? 'selected' : ''}>${esc(s.emoji)} ${esc(s.nome)}</option>`).join('')}</select>
+          <div class="campo largo"><label for="c_seg">Tipo de cozinha</label>${aj('tipoCozinha')}<select class="input" id="c_seg">${store.segmentos().map(s => `<option value="${s.id}" ${s.id === c.segmento ? 'selected' : ''}>${esc(s.emoji)} ${esc(s.nome)}</option>`).join('')}</select>
           <span class="ajuda">Trocar o tipo muda os exemplos sugeridos. Para carregar os exemplos do novo tipo, use o botão abaixo.</span></div>
         </div>
         <div class="ferramentas" style="margin-top:1rem">
@@ -345,5 +394,5 @@
     render();
   }
 
-  FT.app = { telas, iniciar, render, ir, toast, modal, confirmar, esc, n2, hoje, $, $$, campoNum, grupo, seloStatus, corMargem, fotoHtml, miniFoto, lerFoto, barras };
+  FT.app = { telas, aj, iniciar, render, ir, toast, modal, confirmar, esc, n2, hoje, $, $$, campoNum, grupo, seloStatus, corMargem, fotoHtml, miniFoto, lerFoto, barras };
 })();

@@ -2,7 +2,7 @@
 (function () {
   const { fmt, calc, store } = FT;
   const A = FT.app;
-  const { telas, esc, n2, $, campoNum, grupo, seloStatus, corMargem, toast, confirmar, modal, ir, hoje } = A;
+  const { telas, aj, esc, n2, $, campoNum, grupo, seloStatus, corMargem, toast, confirmar, modal, ir, hoje } = A;
 
   /* =================== INSUMOS (modal reutilizado no editor de ficha) =================== */
   const MATCH = {
@@ -35,13 +35,13 @@
       titulo: novo ? 'Novo insumo' : 'Editar insumo',
       corpo: `<div class="campos">
         <div class="campo todo"><label for="iNome">Nome</label><input class="input" id="iNome" required value="${esc(d.nome)}" placeholder="Ex.: Muçarela"></div>
-        <div class="campo largo"><label for="iTipo">Tipo</label><select class="input" id="iTipo"><option value="ingrediente" ${d.tipo !== 'embalagem' ? 'selected' : ''}>Ingrediente</option><option value="embalagem" ${d.tipo === 'embalagem' ? 'selected' : ''}>Embalagem</option></select></div>
+        <div class="campo largo"><label for="iTipo">Tipo</label>${aj('tipoInsumo')}<select class="input" id="iTipo"><option value="ingrediente" ${d.tipo !== 'embalagem' ? 'selected' : ''}>Ingrediente</option><option value="embalagem" ${d.tipo === 'embalagem' ? 'selected' : ''}>Embalagem</option></select></div>
         <div class="campo largo"><label for="iCat">Categoria</label><input class="input" id="iCat" list="iCats" value="${esc(d.categoria)}"><datalist id="iCats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
-        <div class="campo largo"><label for="iUn">Comprado por</label><select class="input" id="iUn" ${usado ? 'disabled' : ''}>${[['kg', 'quilo (kg)'], ['L', 'litro (L)'], ['un', 'unidade (un)']].map(([v, n]) => `<option value="${v}" ${v === d.unidade ? 'selected' : ''}>${n}</option>`).join('')}</select>${usado ? '<span class="ajuda">Em uso em fichas: a unidade não pode mudar.</span>' : ''}</div>
-        <div class="campo largo"><label for="iPreco">Preço atual por unidade de compra</label>${grupo(campoNum('id="iPreco"', d.preco), { pre: 'R$' })}<span class="ajuda">Atualizado sozinho a cada compra registrada.</span></div>
-        <div class="campo largo" id="iGunBox"><label for="iGun">Peso de 1 unidade</label>${grupo(campoNum('id="iGun"', d.gUn), { suf: 'g' })}<span class="ajuda">Opcional, para a tabela nutricional.</span></div>
-        <div class="campo todo"><label for="iTaco">Correspondência na TACO</label><input class="input" id="iTacoBusca" type="search" placeholder="Buscar entre ${FT.TACO.lista.length} alimentos (ex.: salmão cru)" autocomplete="off" style="margin-bottom:.4rem"><select class="input" id="iTaco">${opcoesTaco(d.tacoId)}</select><span class="ajuda" id="iTacoAjuda">Escolha só se o alimento for o mesmo (cru ou cozido também conta). Na dúvida, deixe sem correspondência.</span></div>
-        <div class="campo todo"><details class="de-onde rotulo-ins" id="iRot" ${d.rotulo ? 'open' : ''}><summary>🏷️ Ou use os valores do rótulo da embalagem</summary>
+        <div class="campo largo"><label for="iUn">Comprado por</label>${aj('compradoPor')}<select class="input" id="iUn" ${usado ? 'disabled' : ''}>${[['kg', 'quilo (kg)'], ['L', 'litro (L)'], ['un', 'unidade (un)']].map(([v, n]) => `<option value="${v}" ${v === d.unidade ? 'selected' : ''}>${n}</option>`).join('')}</select>${usado ? '<span class="ajuda">Em uso em fichas: a unidade não pode mudar.</span>' : ''}</div>
+        <div class="campo largo"><label for="iPreco">Preço atual por unidade de compra</label>${aj('precoAtual')}${grupo(campoNum('id="iPreco"', d.preco), { pre: 'R$' })}<span class="ajuda">Atualizado sozinho a cada compra registrada.</span></div>
+        <div class="campo largo" id="iGunBox"><label for="iGun">Peso de 1 unidade</label>${aj('pesoUnidade')}${grupo(campoNum('id="iGun"', d.gUn), { suf: 'g' })}<span class="ajuda">Opcional, para a tabela nutricional.</span></div>
+        <div class="campo todo"><label for="iTaco">Correspondência na TACO</label>${aj('taco')}<input class="input" id="iTacoBusca" type="search" placeholder="Buscar entre ${FT.TACO.lista.length} alimentos (ex.: salmão cru)" autocomplete="off" style="margin-bottom:.4rem"><select class="input" id="iTaco">${opcoesTaco(d.tacoId)}</select><span class="ajuda" id="iTacoAjuda">Escolha só se o alimento for o mesmo (cru ou cozido também conta). Na dúvida, deixe sem correspondência.</span></div>
+        <div class="campo todo"><details class="de-onde rotulo-ins" id="iRot" ${d.rotulo ? 'open' : ''}><summary>🏷️ Ou use os valores do rótulo da embalagem${aj('rotulo')}</summary>
           <p class="ajuda" style="margin:.3rem 0 .6rem">Copie da tabela "Informação nutricional" da embalagem do produto que você compra. Preenchido, o rótulo vale no lugar da TACO. Para não usar, deixe tudo em branco.</p>
           <div class="rot-grade">
             <div class="campo"><label for="iRotBase">Os valores são por</label><select class="input" id="iRotBase"><option value="100" ${!d.rotulo || d.rotulo.base === 100 ? 'selected' : ''}>100 g ou ml</option><option value="porcao" ${d.rotulo && d.rotulo.base !== 100 ? 'selected' : ''}>porção</option></select></div>
@@ -132,7 +132,7 @@
     let corpo = '';
     if (aba === 'registrar') {
       corpo = `<div class="grade g-21">
-        <section class="card"><div class="card-titulo"><h2>Registrar compra</h2><a class="btn btn-fantasma btn-sm" href="#/compras/cotacao">Só cotou? Registre em Cotação</a></div>
+        <section class="card"><div class="card-titulo"><h2>Registrar compra${aj('registrarCompra')}</h2><a class="btn btn-fantasma btn-sm" href="#/compras/cotacao">Só cotou? Registre em Cotação</a></div>
           ${!S.insumos.length ? '<p class="muted">Cadastre um insumo primeiro.</p>' : ''}
           <form id="fCompra" class="campos" novalidate>
             <div class="campo"><label for="cData">Data</label><input class="input" type="date" id="cData" value="${hoje()}" max="${hoje()}"></div>
@@ -141,13 +141,13 @@
             <div class="campo largo"><label for="cIns">Insumo</label><select class="input" id="cIns" required><option value="">Escolha…</option>${S.insumos.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(i => `<option value="${i.id}">${esc(i.nome)}</option>`).join('')}</select></div>
             <div class="campo" style="justify-content:flex-end"><button type="button" class="btn btn-fantasma btn-sm" id="cNovoIns">+ Insumo</button></div>
             <div class="campo"></div>
-            <div class="campo largo"><label for="cQtd">Quantidade comprada</label>${grupo(campoNum('id="cQtd"', null), { suf: '<span id="cUn">kg</span>' })}</div>
-            <div class="campo largo"><label for="cTotal">Valor total pago</label>${grupo(campoNum('id="cTotal"', null), { pre: 'R$' })}</div>
+            <div class="campo largo"><label for="cQtd">Quantidade comprada</label>${aj('qtdComprada')}${grupo(campoNum('id="cQtd"', null), { suf: '<span id="cUn">kg</span>' })}</div>
+            <div class="campo largo"><label for="cTotal">Valor total pago</label>${aj('valorTotal')}${grupo(campoNum('id="cTotal"', null), { pre: 'R$' })}</div>
             <div class="campo todo"><div id="cPrevia" class="formula" hidden></div></div>
             <div class="campo todo"><button class="btn btn-primario" type="submit">Registrar compra</button></div>
           </form>
         </section>
-        <section class="card"><div class="card-titulo"><h2>Alertas de aumento</h2><span class="small muted">a partir de ${n2(S.cfg.alertaAumentoPct)}%</span></div>
+        <section class="card"><div class="card-titulo"><h2>Alertas de aumento${aj('alertasAumento')}</h2><span class="small muted">a partir de ${n2(S.cfg.alertaAumentoPct)}%</span></div>
           ${al.length ? `<div class="lista-itens">${al.map(a => `<div class="item-linha alerta ${a.lido ? 'lido' : ''}"><div><div class="tit">${esc(a.insumo.nome)} <span class="cor-ruim">▲ ${fmt.pct(a.pct)}</span></div><div class="det">${fmt.brl(a.de)} → ${fmt.brl(a.para)} · ${fmt.data(a.data)}<br>Afeta: ${a.fichas.map(f => `<a href="#/fichas/${f.id}">${esc(f.nome)}</a>`).join(', ') || 'nenhuma ficha'}</div></div>${a.lido ? '' : `<div class="acoes"><button class="btn btn-claro btn-sm" data-lido="${a.compraId}">Visto</button></div>`}</div>`).join('')}</div>` : '<p class="muted small">Nenhum aumento acima do limite nas últimas compras.</p>'}
         </section>
       </div>
@@ -157,7 +157,7 @@
     if (aba === 'cotacao') corpo = htmlCotacao(S);
     if (aba === 'insumos') {
       corpo = `<div class="ferramentas"><button class="btn btn-primario btn-sm" id="novoInsumo">+ Novo insumo</button><span class="small muted">O preço de cada insumo é o da compra mais recente.</span></div>
-        <section class="card" style="padding:.6rem"><div class="tabela-wrap"><table class="tabela num"><thead><tr><th>Insumo</th><th>Categoria</th><th class="dir">Preço atual</th><th class="dir">Última variação</th><th>TACO</th><th class="dir">Fichas</th><th></th></tr></thead><tbody>
+        <section class="card" style="padding:.6rem"><div class="tabela-wrap"><table class="tabela num"><thead><tr><th>Insumo</th><th>Categoria</th><th class="dir">Preço atual${aj('precoAtual')}</th><th class="dir">Última variação${aj('variacaoPreco')}</th><th>TACO${aj('correspondencia')}</th><th class="dir">Fichas</th><th></th></tr></thead><tbody>
         ${S.insumos.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(i => { const v = store.variacao(i.id); const n = store.fichasQueUsam(i.id).length; return `<tr>
           <td><b>${esc(i.nome)}</b>${i.tipo === 'embalagem' ? ' <span class="selo selo-azul">embalagem</span>' : ''}${i.demo ? ' <span class="selo selo-demo">demo</span>' : ''}</td><td>${esc(i.categoria || '—')}</td>
           <td class="dir">${fmt.brl(i.preco)}/${i.unidade}</td>
@@ -179,7 +179,7 @@
       const h = insumoHist ? store.historico(insumoHist) : [];
       const ins = store.insumo(insumoHist);
       corpo = `<div class="ferramentas"><select class="input" style="width:auto;min-width:240px" id="hIns" aria-label="Insumo">${S.insumos.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(i => `<option value="${i.id}" ${i.id === insumoHist ? 'selected' : ''}>${esc(i.nome)}${S.compras.some(c => c.insumoId === i.id) ? '' : ' (sem compras)'}</option>`).join('')}</select></div>
-        <section class="card"><div class="card-titulo"><h2>Preço por ${ins ? ins.unidade : ''} · ${ins ? esc(ins.nome) : ''}</h2></div><div class="grafico" id="gHist"></div></section>
+        <section class="card"><div class="card-titulo"><h2>Preço por ${ins ? ins.unidade : ''} · ${ins ? esc(ins.nome) : ''}${aj('historicoPreco')}</h2></div><div class="grafico" id="gHist"></div></section>
         <section class="card" style="padding:.6rem"><div class="tabela-wrap"><table class="tabela num"><thead><tr><th>Data</th><th>Fornecedor</th><th class="dir">Quantidade</th><th class="dir">Total</th><th class="dir">Preço unitário</th><th class="dir">Variação</th><th></th></tr></thead><tbody>
           ${h.slice().reverse().map((c, i, arr) => { const ant = arr[i + 1]; const v = ant ? c.precoUnit / ant.precoUnit - 1 : null; const fo = store.fornecedor(c.fornecedorId); return `<tr><td>${fmt.data(c.data)}</td><td>${fo ? esc(fo.nome) : '—'}</td><td class="dir">${n2(c.qtd)} ${ins.unidade}</td><td class="dir">${fmt.brl(c.valorTotal)}</td><td class="dir"><b>${fmt.brl(c.precoUnit)}</b></td><td class="dir">${v == null ? '—' : `<span class="${v > 0 ? 'cor-ruim' : v < 0 ? 'cor-ok' : ''}">${v > 0 ? '▲' : v < 0 ? '▼' : ''} ${fmt.pct(v)}</span>`}</td><td><button class="btn btn-fantasma btn-icone" data-del-compra="${c.id}" aria-label="Excluir compra">✕</button></td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">Sem compras.</td></tr>'}
         </tbody></table></div></section>`;
@@ -280,7 +280,7 @@
     const fichas = ordenar(S.fichas);
     if (!fichas.length) return '<section class="card vazio">Cadastre fichas técnicas para montar a lista de compras.</section>';
     return `<div class="grade">
-      <section class="card"><div class="card-titulo"><h2>Quanto você espera vender</h2></div>
+      <section class="card"><div class="card-titulo"><h2>Quanto você espera vender${aj('listaPeriodo')}</h2></div>
         <div class="campos">
           <div class="campo largo"><label for="lPer">Período</label><select class="input" id="lPer">${[['semana', 'Próximos 7 dias'], ['quinzena', 'Próximos 15 dias'], ['mes', 'Próximos 30 dias']].map(([v, n]) => `<option value="${v}" ${p.periodo === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
           <div class="campo largo"><label for="lDlv">Vendas pelo delivery</label>${grupo(campoNum('id="lDlv"', p.deliveryPct), { suf: '%' })}<span class="ajuda">Para contar as embalagens de entrega.</span></div>
@@ -301,7 +301,7 @@
     L.itens.forEach(i => { const k = i.melhor ? i.melhor.fornecedorId : 'sem'; (grupos[k] = grupos[k] || []).push(i); });
     const ordem = Object.keys(grupos).sort((a, b) => (a === 'sem') - (b === 'sem') || ((store.fornecedor(a) || {}).nome || '').localeCompare((store.fornecedor(b) || {}).nome || '', 'pt-BR'));
     setTimeout(() => rotular(box), 0);
-    box.innerHTML = `<section class="card"><div class="card-titulo"><h2>O que comprar</h2><span class="small muted">próximos ${L.dias} dias</span></div>
+    box.innerHTML = `<section class="card"><div class="card-titulo"><h2>O que comprar${aj('listaComprar')}</h2><span class="small muted">próximos ${L.dias} dias</span></div>
       <dl class="kpis-mini num">
         <div><dt>Custo estimado</dt><dd>${fmt.brl(L.total)}</dd></div>
         <div><dt>Itens a comprar</dt><dd>${L.itens.filter(i => i.comprar > 0).length} de ${L.itens.length}</dd></div>
@@ -358,7 +358,7 @@
       .sort((a, b) => (b.precos.length > 1) - (a.precos.length > 1) || a.i.nome.localeCompare(b.i.nome, 'pt-BR'));
     const delCot = p => p.origem === 'cotação' ? ` <button type="button" class="btn btn-fantasma btn-icone btn-mini" data-del-cot="${p.id}" aria-label="Excluir esta cotação">✕</button>` : '';
     return `<div class="grade g-21">
-      <section class="card"><div class="card-titulo"><h2>Comparativo de preços</h2><span class="small muted">último preço de cada fornecedor</span></div>
+      <section class="card"><div class="card-titulo"><h2>Comparativo de preços${aj('cotacao')}</h2><span class="small muted">último preço de cada fornecedor</span></div>
         ${linhas.length ? `<div class="tabela-wrap"><table class="tabela num tabela-empilhada"><thead><tr><th>Insumo</th><th class="dir">Preço nas fichas</th><th>Melhor oferta</th><th>Outros fornecedores</th></tr></thead><tbody>
         ${linhas.map(({ i, precos }) => { const m = precos[0], dif = i.preco > 0 ? m.precoUnit / i.preco - 1 : null; return `<tr>
           <td><b>${esc(i.nome)}</b></td><td class="dir">${fmt.brl(i.preco)}/${i.unidade}</td>
@@ -368,7 +368,7 @@
         <p class="tiny muted" style="margin:.6rem 0 0">Cotação não muda o custo das fichas. Quando comprar, registre em Registrar compra.</p>
       </section>
       <div class="pilha">
-        <section class="card"><div class="card-titulo"><h2>Registrar cotação</h2></div>
+        <section class="card"><div class="card-titulo"><h2>Registrar cotação${aj('cotacao')}</h2></div>
           <form id="fCot" class="campos" novalidate>
             <div class="campo largo"><label for="cData">Data</label><input class="input" type="date" id="cData" value="${hoje()}" max="${hoje()}"></div>
             <div class="campo largo"><label for="cForn">Fornecedor</label><select class="input" id="cForn" required><option value="">Escolha…</option>${S.fornecedores.map(f => `<option value="${f.id}">${esc(f.nome)}</option>`).join('')}</select><button type="button" class="btn btn-fantasma btn-sm" id="cNovoForn">+ Fornecedor</button></div>
@@ -437,11 +437,12 @@
   /* =================== DESPESAS E PONTO DE EQUILÍBRIO =================== */
   telas.despesas = () => {
     const S = store.get(), c = S.cfg;
-    const num = (id, rot, o) => `<div class="campo"><label for="d_${id}">${rot}</label>${grupo(campoNum(`id="d_${id}" data-cfg="${id}"`, c[id]), o)}</div>`;
+    const AJ_D = { faturamentoMedio: 'faturamentoMedio', diasMes: 'diasMes', ticketMedio: 'ticketMedio', mixDeliveryPct: 'mixDelivery' };
+    const num = (id, rot, o) => `<div class="campo"><label for="d_${id}">${rot}</label>${aj(AJ_D[id])}${grupo(campoNum(`id="d_${id}" data-cfg="${id}"`, c[id]), o)}</div>`;
     return {
       titulo: 'Despesas e ponto de equilíbrio',
       html: `<div class="grade g-21">
-        <section class="card"><div class="card-titulo"><h2>Despesas fixas mensais</h2><button class="btn btn-claro btn-sm" id="addDesp">+ Despesa</button></div>
+        <section class="card"><div class="card-titulo"><h2>Despesas fixas mensais${aj('despesasFixas')}</h2><button class="btn btn-claro btn-sm" id="addDesp">+ Despesa</button></div>
           <div id="listaDesp" class="grade" style="gap:.5rem"></div>
           <div class="item-linha" style="margin-top:.8rem;background:var(--azul-50)"><b>Total por mês</b><span class="acoes num"><b id="totDesp"></b></span></div>
         </section>
@@ -469,7 +470,7 @@
           const pe = store.equilibrio();
           $('#totDesp', el).textContent = fmt.brl(pe.despesas);
           const seg = c.faturamentoMedio > 0 && pe.valido ? (c.faturamentoMedio - pe.mensal) / c.faturamentoMedio : null;
-          $('#peRes', el).innerHTML = `<span class="rot">Faturamento necessário para cobrir as despesas</span>
+          $('#peRes', el).innerHTML = `<span class="rot">Faturamento necessário para cobrir as despesas${aj('resultadoEquilibrio')}</span>
             <span class="val">${pe.valido ? fmt.brl(pe.mensal) : '—'}<small style="font-size:.9rem"> /mês</small></span>
             <span class="sub">${pe.valido ? `${pe.diario != null ? fmt.brl(pe.diario) + ' por dia' : ''}${pe.pedidos != null ? ` · ${fmt.num(Math.ceil(pe.pedidos), 0)} pedidos no mês (${fmt.num(pe.pedidosDia, 1)} por dia)` : ''}` : 'Cadastre fichas com preço para saber a margem de contribuição.'}</span>
             ${seg != null ? `<span class="sub" style="margin-top:.4rem">Margem de segurança: <b style="color:#fff">${fmt.pct(seg)}</b> ${seg >= 0 ? 'acima do equilíbrio' : 'abaixo do equilíbrio'} com o faturamento médio informado.</span>` : ''}`;
@@ -477,7 +478,7 @@
           $('#peDet', el).innerHTML = `<div class="card-titulo"><h2>Como chegamos a esse número</h2></div>
             <div class="grade g4">
               <div class="metrica"><span class="rot">Despesas fixas</span><span class="val">${fmt.brl(pe.despesas)}</span></div>
-              <div class="metrica"><span class="rot">Margem de contribuição no salão</span><span class="val">${fmt.pct(pe.mcSalao)}</span></div>
+              <div class="metrica"><span class="rot">Margem de contribuição no salão${aj('rMc')}</span><span class="val">${fmt.pct(pe.mcSalao)}</span></div>
               <div class="metrica"><span class="rot">Margem de contribuição no delivery</span><span class="val">${fmt.pct(pe.mcDelivery)}</span></div>
               <div class="metrica"><span class="rot">Média pelo mix (${n2(c.mixDeliveryPct)}% delivery)</span><span class="val">${fmt.pct(pe.mcPct)}</span></div>
             </div>
@@ -545,12 +546,12 @@
       <div class="grade g2">
         <section class="card">
           <div class="campos nao-imprimir" style="grid-template-columns:1fr 1fr;margin-bottom:1rem">
-            <div class="campo"><label for="nPorc">Porção</label>${grupo(campoNum('id="nPorc"', porcao), { suf: 'g' })}</div>
-            <div class="campo"><label for="nEmb">Porções por embalagem</label>${campoNum('id="nEmb"', porEmb)}</div>
-            <div class="campo todo"><label for="nMed">Medida caseira</label><input class="input" id="nMed" value="${esc(medida)}" placeholder="Ex.: 4 unidades"></div>
+            <div class="campo"><label for="nPorc">Porção</label>${aj('nutriPorcao')}${grupo(campoNum('id="nPorc"', porcao), { suf: 'g' })}</div>
+            <div class="campo"><label for="nEmb">Porções por embalagem</label>${aj('nutriEmbalagem')}${campoNum('id="nEmb"', porEmb)}</div>
+            <div class="campo todo"><label for="nMed">Medida caseira</label>${aj('nutriMedida')}<input class="input" id="nMed" value="${esc(medida)}" placeholder="Ex.: 4 unidades"></div>
           </div>
           <div class="rotulo-nutri">
-            <h3>INFORMAÇÃO NUTRICIONAL</h3>
+            <h3>INFORMAÇÃO NUTRICIONAL${aj('nutriTabela')}</h3>
             <div class="porc">Porções por embalagem: ${n2(porEmb)}<br>Porção: ${n2(porcao)} g${medida ? ` (${esc(medida)})` : ''}</div>
             <table><thead><tr><th></th><th>100 g</th><th>${n2(porcao)} g</th><th>%VD*</th></tr></thead><tbody>
               ${linhas.map(([k, rot, acucar]) => `<tr><td class="${['acucarAd', 'sat', 'trans'].includes(k) ? 'sub' : ''}">${rot}</td>${acucar && !temAcucar(k) ? '<td>—</td><td>—</td><td></td>' : acucar ? `<td>${arred(n.por100[k], k)}</td><td>${arred(pp(k), k)}</td><td>${k === 'acucarAd' ? vd(k) : ''}</td>` : `<td>${arred(n.por100[k], k)}${marca(k)}</td><td>${arred(pp(k), k)}</td><td>${k === 'trans' ? '' : vd(k)}</td>`}</tr>`).join('')}
@@ -564,8 +565,8 @@
           </div>
         </section>
         <section class="card origem">
-          <div class="card-titulo"><h2>Origem dos dados</h2><span class="small muted">${FT.TACO.fonte}${usaRotulo ? ' e rótulos das embalagens' : ''}</span></div>
-          <div class="tabela-wrap"><table class="tabela num"><thead><tr><th>Ingrediente</th><th class="dir">Quantidade</th><th>Correspondência</th></tr></thead><tbody>
+          <div class="card-titulo"><h2>Origem dos dados${aj('nutriOrigem')}</h2><span class="small muted">${FT.TACO.fonte}${usaRotulo ? ' e rótulos das embalagens' : ''}${aj('taco')}</span></div>
+          <div class="tabela-wrap"><table class="tabela num"><thead><tr><th>Ingrediente</th><th class="dir">Quantidade</th><th>Correspondência${aj('correspondencia')}</th></tr></thead><tbody>
             ${n.linhas.map(l => { const ins = store.insumo(l.insumoId); return `<tr><td><b>${esc(l.nome)}</b>${l.aviso ? `<div class="tiny cor-atencao">${esc(l.aviso)}</div>` : ''}</td><td class="dir">${l.g != null ? fmt.num(l.g, 0) + ' g' : '—'}</td>
               <td>${ins ? seloTaco(ins) : ''}${l.fonte === 'rotulo' ? '<div class="tiny muted">Valores digitados por você. Para mudar, edite o insumo em Compras › Insumos.</div>' : l.taco ? `<div class="tiny muted">${esc(l.taco.nome)}</div>` : ''}
               ${ins && l.fonte !== 'rotulo' ? `<select class="input nao-imprimir" style="margin-top:.35rem;min-height:36px;font-size:.82rem" data-vinc="${ins.id}" aria-label="Vincular ${esc(l.nome)} à TACO">${opcoesTaco(ins.tacoId)}</select>` : ''}</td></tr>`; }).join('')}
@@ -607,26 +608,26 @@
       <div class="relatorio-cab"><div><span class="small muted">Diagnóstico do cardápio</span><h2 style="margin:.2rem 0">${esc(c.negocio)}</h2><span class="small muted">Gerado em ${new Date().toLocaleDateString('pt-BR')} · meta de margem ${n2(c.metaMargem)}% · CMV máximo ${n2(c.metaCMV)}%${S.demo ? ' · <b>DADOS DE DEMONSTRAÇÃO</b>' : ''}</span></div>
         <p class="small muted nao-imprimir" style="margin:0;max-width:340px">Para gerar o PDF, clique em <b>Imprimir ou salvar PDF</b> e escolha “Salvar como PDF” como destino.</p></div>
       <div class="grade g4">
-        <div class="card kpi"><span class="rot">CMV médio (salão)</span><span class="val">${fmt.pct(ms.cmvPct)}</span></div>
-        <div class="card kpi"><span class="rot">Margem média (salão)</span><span class="val">${fmt.pct(ms.margem)}</span></div>
-        <div class="card kpi"><span class="rot">Margem média (delivery)</span><span class="val">${fmt.pct(md.margem)}</span></div>
+        <div class="card kpi"><span class="rot">CMV médio (salão)${aj('cmvMedio')}</span><span class="val">${fmt.pct(ms.cmvPct)}</span></div>
+        <div class="card kpi"><span class="rot">Margem média (salão)${aj('margemMedia')}</span><span class="val">${fmt.pct(ms.margem)}</span></div>
+        <div class="card kpi"><span class="rot">Margem média (delivery)${aj('margemMedia')}</span><span class="val">${fmt.pct(md.margem)}</span></div>
         <div class="card kpi"><span class="rot">Ponto de equilíbrio</span><span class="val">${pe.valido ? fmt.brl(pe.mensal) : '—'}</span><span class="sub">por mês</span></div>
       </div>
       <div class="grade g2">
-        <section class="card"><div class="card-titulo"><h2>Margem por ficha e canal</h2></div>
+        <section class="card"><div class="card-titulo"><h2>Margem por ficha e canal${aj('graficoMargem')}</h2></div>
           ${A.barras({ linhas: linhas.map(x => ({ rotulo: x.f.nome, valores: [{ v: x.s.valido ? x.s.margem : NaN, serie: 'salao' }, { v: x.d.valido ? x.d.margem : NaN, serie: 'delivery' }] })).sort((a, b) => (a.valores[0].v || 0) - (b.valores[0].v || 0)), series: [{ id: 'salao', nome: 'Salão', cor: '#3D5BA0' }, { id: 'delivery', nome: 'Delivery', cor: '#B8862F' }], meta: c.metaMargem / 100, metaRotulo: `Meta (${n2(c.metaMargem)}%)` })}</section>
-        <section class="card"><div class="card-titulo"><h2>CMV médio por categoria (salão)</h2></div>
+        <section class="card"><div class="card-titulo"><h2>CMV médio por categoria (salão)${aj('cmvCategoria')}</h2></div>
           ${A.barras({ linhas: catLinhas, series: [{ id: 's', nome: 'CMV', cor: '#3D5BA0' }], meta: c.metaCMV / 100, metaRotulo: `CMV máximo (${n2(c.metaCMV)}%)` })}</section>
       </div>
-      <section class="card" style="padding:.8rem"><div class="card-titulo" style="padding:.3rem .4rem 0"><h2>Diagnóstico por ficha</h2></div>
+      <section class="card" style="padding:.8rem"><div class="card-titulo" style="padding:.3rem .4rem 0"><h2>Diagnóstico por ficha${aj('diagnostico')}</h2></div>
         <div class="tabela-wrap"><table class="tabela num"><thead><tr><th>Ficha</th><th class="dir">Custo</th><th class="dir">Preço salão</th><th class="dir">CMV</th><th class="dir">Lucro</th><th class="dir">Margem</th><th class="dir">Preço delivery</th><th class="dir">Lucro</th><th class="dir">Margem</th><th class="dir">Sugerido (meta)</th></tr></thead><tbody>
         ${linhas.map(x => `<tr><td><b>${esc(x.f.nome)}</b></td><td class="dir">${fmt.brl(x.s.cmv)}</td><td class="dir">${fmt.brl(x.s.preco)}</td><td class="dir">${fmt.pct(x.s.cmvPct)}</td><td class="dir">${fmt.brl(x.s.lucro)}</td><td class="dir ${corMargem(x.s)}"><b>${fmt.pct(x.s.margem)}</b></td>
           <td class="dir">${x.d.vende ? fmt.brl(x.d.preco) : '—'}</td><td class="dir">${x.d.vende ? fmt.brl(x.d.lucro) : '—'}</td><td class="dir ${corMargem(x.d)}"><b>${x.d.vende ? fmt.pct(x.d.margem) : '—'}</b></td>
           <td class="dir small">${fmt.brl(x.s.sugeridoMeta)} / ${fmt.brl(x.d.sugeridoMeta)}</td></tr>`).join('')}
         </tbody></table></div></section>
       <div class="grade g2">
-        <section class="card"><div class="card-titulo"><h2>Combos</h2></div>${combos.length ? `<table class="tabela num"><thead><tr><th>Combo</th><th class="dir">Desconto (salão)</th><th class="dir">Margem salão</th><th class="dir">Margem delivery</th></tr></thead><tbody>${combos.map(x => `<tr><td>${esc(x.cb.nome)}</td><td class="dir">${x.s.desconto != null ? fmt.brl(x.s.desconto) + ' (' + fmt.pct(x.s.descontoPct) + ')' : '—'}</td><td class="dir ${corMargem(x.s)}">${fmt.pct(x.s.margem)}</td><td class="dir ${corMargem(x.d)}">${fmt.pct(x.d.margem)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Sem combos.</p>'}</section>
-        <section class="card"><div class="card-titulo"><h2>Variação de preço dos insumos</h2><span class="small muted">última × anterior</span></div>${variacoes.length ? `<table class="tabela num"><thead><tr><th>Insumo</th><th class="dir">Antes</th><th class="dir">Agora</th><th class="dir">Variação</th></tr></thead><tbody>${variacoes.map(x => `<tr><td>${esc(x.i.nome)}</td><td class="dir">${fmt.brl(x.v.de)}</td><td class="dir">${fmt.brl(x.v.para)}</td><td class="dir ${x.v.pct > 0 ? 'cor-ruim' : x.v.pct < 0 ? 'cor-ok' : ''}">${x.v.pct > 0 ? '▲' : x.v.pct < 0 ? '▼' : ''} ${fmt.pct(x.v.pct)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Registre pelo menos duas compras de um insumo.</p>'}</section>
+        <section class="card"><div class="card-titulo"><h2>Combos${aj('relCombos')}</h2></div>${combos.length ? `<table class="tabela num"><thead><tr><th>Combo</th><th class="dir">Desconto (salão)</th><th class="dir">Margem salão</th><th class="dir">Margem delivery</th></tr></thead><tbody>${combos.map(x => `<tr><td>${esc(x.cb.nome)}</td><td class="dir">${x.s.desconto != null ? fmt.brl(x.s.desconto) + ' (' + fmt.pct(x.s.descontoPct) + ')' : '—'}</td><td class="dir ${corMargem(x.s)}">${fmt.pct(x.s.margem)}</td><td class="dir ${corMargem(x.d)}">${fmt.pct(x.d.margem)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Sem combos.</p>'}</section>
+        <section class="card"><div class="card-titulo"><h2>Variação de preço dos insumos${aj('relVariacao')}</h2><span class="small muted">última × anterior</span></div>${variacoes.length ? `<table class="tabela num"><thead><tr><th>Insumo</th><th class="dir">Antes</th><th class="dir">Agora</th><th class="dir">Variação</th></tr></thead><tbody>${variacoes.map(x => `<tr><td>${esc(x.i.nome)}</td><td class="dir">${fmt.brl(x.v.de)}</td><td class="dir">${fmt.brl(x.v.para)}</td><td class="dir ${x.v.pct > 0 ? 'cor-ruim' : x.v.pct < 0 ? 'cor-ok' : ''}">${x.v.pct > 0 ? '▲' : x.v.pct < 0 ? '▼' : ''} ${fmt.pct(x.v.pct)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Registre pelo menos duas compras de um insumo.</p>'}</section>
       </div>
       <section class="card"><details class="formulas" open><summary>Premissas e fórmulas deste relatório</summary><div class="formula" style="margin-top:.5rem"><ul>
         <li>Impostos ${n2(c.impostoPct)}% · cartão (salão) ${n2(c.taxaCartaoPct)}% · aplicativo (delivery) ${n2(c.taxaAppPct)}% · frete absorvido ${fmt.brl(c.freteAbsorvido)} por pedido, dividido por ${n2(c.itensPorPedido)} itens (combos levam o frete inteiro) · despesas fixas ${n2(c.custoOperacionalPct)}% da venda.</li>

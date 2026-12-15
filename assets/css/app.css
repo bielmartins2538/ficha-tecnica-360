@@ -106,6 +106,29 @@
 .preco3.atual { border-color: var(--azul-700); background: var(--azul-50); box-shadow: inset 0 0 0 1px var(--azul-700); }
 .preco3 .d { display: block; font-size: .62rem; line-height: 1.2; color: var(--tinta-3); margin-top: .15rem; }
 .preco3.atual .d { color: var(--azul-700); font-weight: 700; }
+/* Botão "?" e cartão de ajuda */
+.aj { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; margin: 0 0 0 .3rem; padding: 0; border: 1.5px solid var(--azul-700); border-radius: 50%; background: #fff; color: var(--azul-700); font: 800 11px/1 inherit; vertical-align: .08em; cursor: pointer; text-transform: none; letter-spacing: 0; }
+.aj::before { content: '?'; }
+.aj::after { content: ''; position: absolute; inset: -8px; }
+.aj:hover, .aj[aria-expanded="true"] { background: var(--azul-700); color: #fff; }
+.aj:focus-visible { outline: 2px solid var(--ouro); outline-offset: 2px; }
+.kpi.destaque .aj { background: transparent; border-color: var(--azul-200); color: var(--azul-200); }
+.kpi.destaque .aj:hover, .kpi.destaque .aj[aria-expanded="true"] { background: #fff; color: var(--azul-800); border-color: #fff; }
+.campo { position: relative; }
+.campo > .aj { position: absolute; top: 0; right: 0; margin: 0; }
+.campo:has(> .aj) > label { padding-right: 1.7rem; }
+.aj-card { position: fixed; z-index: 1000; background: #fff; color: var(--tinta-2); border: 1px solid var(--linha); border-radius: 14px; box-shadow: 0 14px 34px rgba(15, 23, 42, .2); padding: .75rem .95rem .8rem; font-size: .85rem; line-height: 1.45; font-weight: 400; text-align: left; max-height: min(70vh, 480px); overflow: auto; outline: none; }
+.aj-card.folha { left: 10px; right: 10px; bottom: 10px; top: auto; width: auto; max-height: 68vh; border-radius: 18px; }
+.aj-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; margin-bottom: .35rem; }
+.aj-topo b { color: var(--tinta); font-size: .95rem; line-height: 1.3; padding-top: .2rem; }
+.aj-fechar { flex: none; min-width: 36px; min-height: 36px; margin: -.45rem -.55rem 0 0; border: 0; background: none; color: var(--tinta-3); font-size: 1rem; cursor: pointer; border-radius: 50%; }
+.aj-fechar:hover { background: var(--azul-50); }
+.aj-corpo p { margin: 0 0 .45rem; }
+.aj-corpo ul { margin: 0 0 .45rem; padding-left: 1.1rem; }
+.aj-corpo li { margin-bottom: .25rem; }
+.aj-corpo b { color: var(--tinta); }
+.aj-corpo .aj-onde { margin: .55rem 0 0; padding-top: .45rem; border-top: 1px solid var(--linha); font-size: .78rem; color: var(--tinta-3); }
+@media print { .aj, .aj-card { display: none !important; } }
 .rotulo-ins { margin-top: .2rem; }
 .rot-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem .7rem; }
 .rot-grade .campo label { font-size: .78rem; }
