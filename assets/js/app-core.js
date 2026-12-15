@@ -131,11 +131,11 @@
 
   /* ---------- conta e nuvem ---------- */
   const N = FT.nuvem;
-  let ehAdmin = false;
+  let ehAdmin = false, avisouCheio = false;
   function statusNuvem() {
     if (!N || !N.ativo) return 'Dados salvos só neste navegador.';
     if (!N.usuario) return 'Dados só neste navegador. <a href="conta.html#criar">Criar conta grátis</a> ou <a href="conta.html#entrar">entrar</a> para salvar na nuvem.';
-    const cor = N.estado === 'erro' || N.estado === 'offline' ? 'cor-atencao' : '';
+    const cor = ['erro', 'offline', 'cheio'].includes(N.estado) ? 'cor-atencao' : '';
     return `<span class="${cor}">${N.estado === 'salvo' ? '☁️ ' : ''}${esc(N.rotulo())}</span><br><span class="tiny">${esc(N.usuario.email)}</span>${ehAdmin ? '<br><a href="admin.html">Administração</a>' : ''}`;
   }
   const atualizarStatus = () => { const el = document.getElementById('nuvemStatus'); if (el) el.innerHTML = statusNuvem(); };
@@ -332,7 +332,7 @@
     window.addEventListener('hashchange', render);
     if (N && N.ativo) {
       $('#raiz').innerHTML = '<div class="carregando" role="status">Carregando seus dados…</div>';
-      N.ouvir(() => { atualizarStatus(); const s2 = document.getElementById('nuvemStatus2'); if (s2) s2.textContent = N.rotulo(); });
+      N.ouvir(() => { atualizarStatus(); if (N.estado === 'cheio' && !avisouCheio) { avisouCheio = true; toast(N.erro, 'aviso'); } if (N.estado === 'salvo') avisouCheio = false; const s2 = document.getElementById('nuvemStatus2'); if (s2) s2.textContent = N.rotulo(); });
       let atrasou = false;
       const sync = N.sincronizar(escolherVersao).catch(() => 'erro');
       const r = await Promise.race([sync, new Promise(res => setTimeout(() => { atrasou = true; res('demorou'); }, 10000))]);

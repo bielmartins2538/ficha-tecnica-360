@@ -51,3 +51,8 @@ revoke all on function public.apagar_minha_conta() from public, anon;
 grant execute on function public.apagar_minha_conta() to authenticated;
 
 notify pgrst, 'reload schema';
+
+-- Limite de tamanho por conta (8 MB): impede que uma conta sozinha encha o banco.
+-- O próprio navegador guarda no máximo uns 5 MB, então um uso normal nunca chega nele.
+alter table public.negocios drop constraint if exists negocios_tamanho;
+alter table public.negocios add constraint negocios_tamanho check (pg_column_size(dados) <= 8388608);

@@ -43,7 +43,8 @@
     [/rate limit|too many requests|security purposes/i, 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.'],
     [/unable to validate email|invalid email/i, 'Confira o e-mail digitado.'],
     [/failed to fetch|network/i, 'Sem conexão com a internet. Tente de novo quando estiver on-line.'],
-    [/same password|different from the old/i, 'A nova senha precisa ser diferente da anterior.']
+    [/same password|different from the old/i, 'A nova senha precisa ser diferente da anterior.'],
+    [/negocios_tamanho/i, 'Seus dados passaram do limite de 8 MB da conta e não foram salvos na nuvem. Troque as fotos por outras menores ou apague as que não usa.']
   ];
   function traduzir(err) {
     const msg = (err && (err.message || err.error_description)) || String(err || '');
@@ -132,7 +133,7 @@
     clearTimeout(timer);
     timer = setTimeout(async () => {
       try { await enviar(FT.store.get()); mudar('salvo'); }
-      catch (e) { ultimoErro = e.message || ''; mudar(navigator.onLine === false ? 'offline' : 'erro'); }
+      catch (e) { ultimoErro = /negocios_tamanho/i.test(e.message || '') ? traduzir(e).message : (e.message || ''); mudar(navigator.onLine === false ? 'offline' : (/limite de 8 MB/.test(ultimoErro) ? 'cheio' : 'erro')); }
     }, 1500);
   }
   window.addEventListener('online', () => { const m = lerMarca(); if (usuario && m && m.pendente && FT.store && FT.store.get()) agendar(FT.store.get()); });
@@ -206,6 +207,7 @@
     desligado: 'Dados salvos só neste navegador.',
     local: 'Dados só neste navegador.',
     salvando: 'Salvando na nuvem…',
+    cheio: 'Não salvou na nuvem: passou do limite de 8 MB. Use fotos menores.',
     salvo: 'Salvo na nuvem.',
     offline: 'Sem internet: salvo neste aparelho e envio quando voltar.',
     erro: 'Não foi possível salvar na nuvem agora. Seus dados estão neste aparelho.'
