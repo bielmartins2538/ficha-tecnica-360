@@ -27,8 +27,8 @@ create policy "apagar o proprio negocio" on public.negocios
 
 grant usage on schema public to anon, authenticated;
 revoke all on public.negocios from anon;
--- leitura para anon só para a Data API enxergar a tabela: sem regra para anon, ela não devolve nenhuma linha
-grant select on public.negocios to anon;
+-- visitantes (anon) não têm nenhuma permissão na tabela: recebem "permission denied" (teste de 15/12/2026).
+-- A Data API continua enxergando a tabela para usuários logados.
 grant select, insert, update, delete on public.negocios to authenticated;
 
 -- Direito de exclusão (LGPD): a própria pessoa apaga a conta e os dados pelo app.
