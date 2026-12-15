@@ -154,8 +154,18 @@
     return { g: null, aviso: 'sem peso por unidade cadastrado' };
   }
 
+  /* Valores do rótulo da embalagem (digitados pelo usuário) convertidos para 100 g */
+  const ROT_KEYS = ['kcal', 'carb', 'acucarTot', 'acucarAd', 'prot', 'gord', 'sat', 'trans', 'fibra', 'sodio'];
+  function rotulo100(ins) {
+    const r = ins && ins.rotulo;
+    if (!r || !(r.base > 0) || !r.v) return null;
+    const o = { nome: 'rótulo da embalagem', fonte: 'rotulo' };
+    ROT_KEYS.forEach(k => { const x = r.v[k]; o[k] = x == null || !isFinite(x) ? null : x * 100 / r.base; });
+    return o;
+  }
+
   function nutricao(ficha, getInsumo, taco) {
-    const keys = taco.keys;
+    const keys = ROT_KEYS;
     const tot = {}; keys.forEach(k => { tot[k] = 0; });
     const faltas = {}; keys.forEach(k => { faltas[k] = []; });
     const linhas = [];
@@ -163,8 +173,9 @@
     (ficha.ingredientes || []).forEach(l => {
       const ins = getInsumo(l.insumoId);
       const { g, aviso } = gramasLinha(l, ins);
-      const t = ins && ins.tacoId ? taco.get(ins.tacoId) : null;
-      const item = { nome: ins ? ins.nome : '(insumo removido)', g, aviso, taco: t, match: ins ? (ins.tacoMatch || (t ? 'exata' : 'nenhuma')) : 'nenhuma', insumoId: l.insumoId };
+      const rot = rotulo100(ins);
+      const t = rot || (ins && ins.tacoId ? taco.get(ins.tacoId) : null);
+      const item = { nome: ins ? ins.nome : '(insumo removido)', g, aviso, taco: t, fonte: rot ? 'rotulo' : (t ? 'taco' : null), match: rot ? 'rotulo' : ins ? (ins.tacoMatch || (t ? 'exata' : 'nenhuma')) : 'nenhuma', insumoId: l.insumoId };
       if (g != null) pesoIng += g;
       if (t && g != null) {
         keys.forEach(k => {
@@ -181,5 +192,5 @@
   }
 
   FT.fmt = fmt;
-  FT.calc = { UNIDADES, fator, linha, custoIngredientes, custoEmbalagens, taxasCanal, resultado, arredondaPreco, precoMetas, tresPrecos, pontoEquilibrio, VD, nutricao, gramasLinha };
+  FT.calc = { UNIDADES, fator, linha, custoIngredientes, custoEmbalagens, taxasCanal, resultado, arredondaPreco, precoMetas, tresPrecos, pontoEquilibrio, VD, nutricao, gramasLinha, ROT_KEYS, rotulo100 };
 })();

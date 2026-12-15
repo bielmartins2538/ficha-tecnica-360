@@ -55,7 +55,7 @@ Depois abra http://localhost:5360.
 - Não há servidor nem contas: os dados ficam só no navegador. O botão "Criar conta" explica isso e não cria nada.
 - As fotos dos pratos são ilustrativas (de bancos de imagem livres), não de um restaurante real. A foto enviada pelo usuário sempre tem prioridade. Créditos em `creditos.html`.
 - Os planos aparecem como "A definir". Para publicar valores, preencha `PLANOS` em `assets/js/site.js`.
-- A TACO não traz açúcares totais nem adicionados: esses campos ficam em branco na tabela nutricional.
+- A TACO não traz açúcares totais nem adicionados. Cada insumo pode usar os valores do rótulo da embalagem (por 100 g ou por porção), que valem no lugar da TACO; os açúcares aparecem quando todos os ingredientes usam rótulo com eles preenchidos.
 - Itens sem correspondência na TACO são sinalizados e não entram na soma. Confira o rótulo final com um nutricionista.
 - Todos os preços, pratos, fornecedores, compras e despesas de exemplo são fictícios.
 

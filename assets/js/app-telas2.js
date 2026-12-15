@@ -11,7 +11,8 @@
     manual: ['selo-azul', 'vínculo escolhido por você'],
     nenhuma: ['selo-ruim', 'sem correspondência na TACO']
   };
-  const seloTaco = ins => { const m = MATCH[ins.tacoId ? (ins.tacoMatch || 'exata') : 'nenhuma'] || MATCH.nenhuma; return `<span class="selo ${m[0]}">${ins.tacoId ? 'TACO ' + ins.tacoId + ' · ' : ''}${m[1]}</span>`; };
+  const CAMPOS_ROT = [['kcal', 'Valor energético', 'kcal'], ['carb', 'Carboidratos', 'g'], ['acucarTot', 'Açúcares totais', 'g'], ['acucarAd', 'Açúcares adicionados', 'g'], ['prot', 'Proteínas', 'g'], ['gord', 'Gorduras totais', 'g'], ['sat', 'Gorduras saturadas', 'g'], ['trans', 'Gorduras trans', 'g'], ['fibra', 'Fibras alimentares', 'g'], ['sodio', 'Sódio', 'mg']];
+  const seloTaco = ins => { if (ins.rotulo) return '<span class="selo selo-ok">rótulo da embalagem</span>'; const m = MATCH[ins.tacoId ? (ins.tacoMatch || 'exata') : 'nenhuma'] || MATCH.nenhuma; return `<span class="selo ${m[0]}">${ins.tacoId ? 'TACO ' + ins.tacoId + ' · ' : ''}${m[1]}</span>`; };
   /* Lista da TACO agrupada por tipo de alimento; filtro = texto da busca (sem acento e sem maiúsculas) */
   const semAcento = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const opcoesTaco = (sel, filtro = '') => {
@@ -40,9 +41,17 @@
         <div class="campo largo"><label for="iPreco">Preço atual por unidade de compra</label>${grupo(campoNum('id="iPreco"', d.preco), { pre: 'R$' })}<span class="ajuda">Atualizado sozinho a cada compra registrada.</span></div>
         <div class="campo largo" id="iGunBox"><label for="iGun">Peso de 1 unidade</label>${grupo(campoNum('id="iGun"', d.gUn), { suf: 'g' })}<span class="ajuda">Opcional, para a tabela nutricional.</span></div>
         <div class="campo todo"><label for="iTaco">Correspondência na TACO</label><input class="input" id="iTacoBusca" type="search" placeholder="Buscar entre ${FT.TACO.lista.length} alimentos (ex.: salmão cru)" autocomplete="off" style="margin-bottom:.4rem"><select class="input" id="iTaco">${opcoesTaco(d.tacoId)}</select><span class="ajuda" id="iTacoAjuda">Escolha só se o alimento for o mesmo (cru ou cozido também conta). Na dúvida, deixe sem correspondência.</span></div>
+        <div class="campo todo"><details class="de-onde rotulo-ins" id="iRot" ${d.rotulo ? 'open' : ''}><summary>🏷️ Ou use os valores do rótulo da embalagem</summary>
+          <p class="ajuda" style="margin:.3rem 0 .6rem">Copie da tabela "Informação nutricional" da embalagem do produto que você compra. Preenchido, o rótulo vale no lugar da TACO. Para não usar, deixe tudo em branco.</p>
+          <div class="rot-grade">
+            <div class="campo"><label for="iRotBase">Os valores são por</label><select class="input" id="iRotBase"><option value="100" ${!d.rotulo || d.rotulo.base === 100 ? 'selected' : ''}>100 g ou ml</option><option value="porcao" ${d.rotulo && d.rotulo.base !== 100 ? 'selected' : ''}>porção</option></select></div>
+            <div class="campo" id="iRotPorcBox"><label for="iRotPorc">Tamanho da porção</label>${grupo(campoNum('id="iRotPorc"', d.rotulo && d.rotulo.base !== 100 ? d.rotulo.base : null), { suf: 'g ou ml' })}</div>
+            ${CAMPOS_ROT.map(([k, nome, un]) => `<div class="campo"><label for="iR_${k}">${nome}</label>${grupo(campoNum(`id="iR_${k}"`, d.rotulo && d.rotulo.v ? d.rotulo.v[k] : null), { suf: un })}</div>`).join('')}
+          </div></details></div>
       </div>`,
       acoes: [{ rotulo: 'Cancelar', valor: null }, { rotulo: novo ? 'Cadastrar' : 'Salvar', classe: 'btn-primario', valor: 'ok', submit: true }],
       aoAbrir: dlg => { const ajusta = () => { $('#iGunBox', dlg).hidden = $('#iUn', dlg).value !== 'un'; }; $('#iUn', dlg).onchange = ajusta; ajusta();
+        const base = () => { $('#iRotPorcBox', dlg).hidden = $('#iRotBase', dlg).value === '100'; }; $('#iRotBase', dlg).onchange = base; base();
         const busca = $('#iTacoBusca', dlg), selT = $('#iTaco', dlg);
         busca.oninput = () => { const atual = selT.value; selT.innerHTML = opcoesTaco(atual, busca.value); const n = selT.querySelectorAll('option[value]:not([value=""])').length; $('#iTacoAjuda', dlg).textContent = busca.value ? (n ? `${n} alimento${n === 1 ? '' : 's'} encontrado${n === 1 ? '' : 's'}. Escolha na lista abaixo.` : 'Nada encontrado. A TACO não tem todos os produtos (por exemplo cream cheese, alga nori e tilápia). Tente outra palavra ou deixe sem correspondência.') : 'Escolha só se o alimento for o mesmo (cru ou cozido também conta). Na dúvida, deixe sem correspondência.'; }; $('#iNome', dlg).focus(); },
       aoConfirmar: f => {
@@ -51,12 +60,23 @@
         if (!nome) { $('#iNome', f).focus(); toast('Informe o nome do insumo.', 'aviso'); return false; }
         if (!(preco >= 0)) { $('#iPreco', f).focus(); toast('Informe o preço atual (pode ser 0 se ainda não souber).', 'aviso'); return false; }
         const tacoNovo = $('#iTaco', f).value ? +$('#iTaco', f).value : null;
+        const vals = {}; let algum = false, ruim = null;
+        CAMPOS_ROT.forEach(([k, nome]) => { const t = $('#iR_' + k, f).value.trim(); if (t === '') { vals[k] = null; return; } const x = fmt.parse(t); if (!(x >= 0)) ruim = ruim || [k, nome]; vals[k] = x; algum = true; });
+        if (ruim) { $('#iRot', f).open = true; $('#iR_' + ruim[0], f).focus(); toast(`Confira o valor de ${ruim[1].toLowerCase()} no rótulo.`, 'aviso'); return false; }
+        let rotulo = null;
+        if (algum) {
+          const b = $('#iRotBase', f).value === '100' ? 100 : fmt.parse($('#iRotPorc', f).value);
+          if (!(b > 0)) { $('#iRot', f).open = true; $('#iRotPorc', f).focus(); toast('Informe o tamanho da porção do rótulo, em gramas ou ml.', 'aviso'); return false; }
+          if (vals.kcal == null) { $('#iRot', f).open = true; $('#iR_kcal', f).focus(); toast('Preencha pelo menos o valor energético (kcal) do rótulo.', 'aviso'); return false; }
+          rotulo = { base: b, v: vals };
+        }
         const o = Object.assign(ins || { id: store.uid('ins') }, {
           nome, tipo: $('#iTipo', f).value, categoria: $('#iCat', f).value.trim(), unidade: usado ? d.unidade : $('#iUn', f).value, preco,
           gUn: fmt.parse($('#iGun', f).value) || null
         });
         if (tacoNovo !== (d.tacoId || null)) { o.tacoId = tacoNovo; o.tacoMatch = tacoNovo ? 'manual' : 'nenhuma'; }
         else if (novo) { o.tacoId = null; o.tacoMatch = 'nenhuma'; }
+        if (rotulo) o.rotulo = rotulo; else delete o.rotulo;
         store.upsert('insumos', o); salvo = o;
       }
     }).then(() => salvo);
@@ -507,18 +527,21 @@
     const medida = o.medida != null ? o.medida : (f.porcaoDesc || '');
     const pp = k => n.por100[k] == null ? null : n.por100[k] * porcao / 100;
     const vd = (k, kv = k) => { const v = pp(k); return v == null || !calc.VD[kv] ? '' : fmt.num(Math.round(v / calc.VD[kv] * 100), 0); };
-    const marca = k => n.faltas[k] && n.faltas[k].length ? '<sup title="Há ingredientes sem este valor na TACO">*</sup>' : '';
+    const marca = k => n.faltas[k] && n.faltas[k].length ? '<sup title="Há ingredientes sem este valor">*</sup>' : '';
+    const contados = n.linhas.filter(l => l.taco && l.g != null);
+    const temAcucar = k => contados.length > 0 && !!n.faltas[k] && n.faltas[k].length === 0;
+    const usaRotulo = n.linhas.some(l => l.fonte === 'rotulo');
     const linhas = [['kcal', 'Valor energético (kcal)'], ['carb', 'Carboidratos (g)'], ['acucarTot', 'Açúcares totais (g)', true], ['acucarAd', 'Açúcares adicionados (g)', true], ['prot', 'Proteínas (g)'], ['gord', 'Gorduras totais (g)'], ['sat', 'Gorduras saturadas (g)'], ['trans', 'Gorduras trans (g)'], ['fibra', 'Fibras alimentares (g)'], ['sodio', 'Sódio (mg)']];
     const pesoSem = n.semBase.reduce((s, l) => s + (l.g || 0), 0);
     const pctSem = n.pesoIng > 0 ? pesoSem / n.pesoIng : 0;
-    const comFaltas = Object.entries(n.faltas).filter(([, v]) => v.length);
+    const comFaltas = Object.entries(n.faltas).filter(([k, v]) => v.length && k !== 'acucarTot' && k !== 'acucarAd');
     const nomesNut = { kcal: 'valor energético', carb: 'carboidratos', prot: 'proteínas', gord: 'gorduras totais', sat: 'gorduras saturadas', trans: 'gorduras trans', fibra: 'fibras', sodio: 'sódio' };
     return {
       titulo: 'Tabela nutricional',
       topo: '<button class="btn btn-primario btn-sm" data-imprimir>🖨️ Imprimir</button>',
       html: `
       <div class="ferramentas"><select class="input" style="width:auto;min-width:260px" id="nFicha" aria-label="Ficha">${S.fichas.map(x => `<option value="${x.id}" ${x.id === f.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select><a class="btn btn-fantasma btn-sm" href="#/fichas/${f.id}">Abrir ficha</a></div>
-      ${n.semBase.length ? `<div class="item-linha alerta" role="alert"><div><div class="tit">Tabela incompleta: ${n.semBase.length} ingrediente(s) sem dados na TACO</div><div class="det">${n.semBase.map(l => esc(l.nome) + (l.g == null ? ' (sem peso por unidade)' : '')).join(', ')} · ${fmt.pct(pctSem)} do peso dos ingredientes. Os valores desses itens <b>não foram somados</b>. Vincule um alimento equivalente abaixo ou obtenha os dados com o fornecedor ou um nutricionista.</div></div></div>` : `<div class="item-linha" style="background:var(--ok-bg);border-color:#BFE3CD"><div class="tit cor-ok">Todos os ingredientes têm correspondência na TACO.</div></div>`}
+      ${n.semBase.length ? `<div class="item-linha alerta" role="alert"><div><div class="tit">Tabela incompleta: ${n.semBase.length} ingrediente(s) sem dados nutricionais</div><div class="det">${n.semBase.map(l => esc(l.nome) + (l.g == null ? ' (sem peso por unidade)' : '')).join(', ')} · ${fmt.pct(pctSem)} do peso dos ingredientes. Os valores desses itens <b>não foram somados</b>. Vincule um alimento da TACO abaixo ou digite os valores do rótulo da embalagem em Compras › Insumos › Editar.</div></div></div>` : `<div class="item-linha" style="background:var(--ok-bg);border-color:#BFE3CD"><div class="tit cor-ok">Todos os ingredientes têm dados nutricionais (TACO ou rótulo da embalagem).</div></div>`}
       <div class="grade g2">
         <section class="card">
           <div class="campos nao-imprimir" style="grid-template-columns:1fr 1fr;margin-bottom:1rem">
@@ -530,25 +553,25 @@
             <h3>INFORMAÇÃO NUTRICIONAL</h3>
             <div class="porc">Porções por embalagem: ${n2(porEmb)}<br>Porção: ${n2(porcao)} g${medida ? ` (${esc(medida)})` : ''}</div>
             <table><thead><tr><th></th><th>100 g</th><th>${n2(porcao)} g</th><th>%VD*</th></tr></thead><tbody>
-              ${linhas.map(([k, rot, semTaco]) => `<tr><td class="${['acucarAd', 'sat', 'trans'].includes(k) ? 'sub' : ''}">${rot}</td>${semTaco ? '<td>—</td><td>—</td><td></td>' : `<td>${arred(n.por100[k], k)}${marca(k)}</td><td>${arred(pp(k), k)}</td><td>${k === 'trans' ? '' : vd(k)}</td>`}</tr>`).join('')}
+              ${linhas.map(([k, rot, acucar]) => `<tr><td class="${['acucarAd', 'sat', 'trans'].includes(k) ? 'sub' : ''}">${rot}</td>${acucar && !temAcucar(k) ? '<td>—</td><td>—</td><td></td>' : acucar ? `<td>${arred(n.por100[k], k)}</td><td>${arred(pp(k), k)}</td><td>${k === 'acucarAd' ? vd(k) : ''}</td>` : `<td>${arred(n.por100[k], k)}${marca(k)}</td><td>${arred(pp(k), k)}</td><td>${k === 'trans' ? '' : vd(k)}</td>`}</tr>`).join('')}
             </tbody></table>
             <div class="nota">*Percentual de valores diários fornecidos pela porção.</div>
           </div>
           <div class="small muted" style="margin-top:.8rem">
-            <p style="margin:0 0 .4rem"><b>— Açúcares:</b> a TACO não informa açúcares totais nem adicionados. Esses campos ficam em branco até você ter a informação de outra fonte confiável.</p>
-            ${comFaltas.length ? `<p style="margin:0 0 .4rem"><b>* Valores ausentes na TACO</b> (traço, não aplicável ou não analisado), contados como zero: ${comFaltas.map(([k, v]) => `${nomesNut[k]}: ${v.map(esc).join(', ')}`).join('; ')}.</p>` : ''}
+            ${temAcucar('acucarTot') && temAcucar('acucarAd') ? '' : '<p style="margin:0 0 .4rem"><b>— Açúcares:</b> a TACO não informa açúcares. Eles aparecem só quando todos os ingredientes usam o rótulo da embalagem com os açúcares preenchidos.</p>'}
+            ${comFaltas.length ? `<p style="margin:0 0 .4rem"><b>* Valores ausentes</b> na TACO (traço, não aplicável ou não analisado) ou em branco no rótulo, contados como zero: ${comFaltas.map(([k, v]) => `${nomesNut[k]}: ${v.map(esc).join(', ')}`).join('; ')}.</p>` : ''}
             <p style="margin:0">Referência: RDC 429/2020 e IN 75/2020 (Anvisa). Valores diários: 2.000 kcal, 300 g de carboidratos, 50 g de proteínas, 65 g de gorduras totais, 20 g de saturadas, 25 g de fibras, 2.000 mg de sódio. Arredondamento simplificado. Confira o rótulo final com um nutricionista.</p>
           </div>
         </section>
         <section class="card origem">
-          <div class="card-titulo"><h2>Origem dos dados</h2><span class="small muted">${FT.TACO.fonte}</span></div>
+          <div class="card-titulo"><h2>Origem dos dados</h2><span class="small muted">${FT.TACO.fonte}${usaRotulo ? ' e rótulos das embalagens' : ''}</span></div>
           <div class="tabela-wrap"><table class="tabela num"><thead><tr><th>Ingrediente</th><th class="dir">Quantidade</th><th>Correspondência</th></tr></thead><tbody>
             ${n.linhas.map(l => { const ins = store.insumo(l.insumoId); return `<tr><td><b>${esc(l.nome)}</b>${l.aviso ? `<div class="tiny cor-atencao">${esc(l.aviso)}</div>` : ''}</td><td class="dir">${l.g != null ? fmt.num(l.g, 0) + ' g' : '—'}</td>
-              <td>${ins ? seloTaco(ins) : ''}${l.taco ? `<div class="tiny muted">${esc(l.taco.nome)}</div>` : ''}
-              ${ins ? `<select class="input nao-imprimir" style="margin-top:.35rem;min-height:36px;font-size:.82rem" data-vinc="${ins.id}" aria-label="Vincular ${esc(l.nome)} à TACO">${opcoesTaco(ins.tacoId)}</select>` : ''}</td></tr>`; }).join('')}
+              <td>${ins ? seloTaco(ins) : ''}${l.fonte === 'rotulo' ? '<div class="tiny muted">Valores digitados por você. Para mudar, edite o insumo em Compras › Insumos.</div>' : l.taco ? `<div class="tiny muted">${esc(l.taco.nome)}</div>` : ''}
+              ${ins && l.fonte !== 'rotulo' ? `<select class="input nao-imprimir" style="margin-top:.35rem;min-height:36px;font-size:.82rem" data-vinc="${ins.id}" aria-label="Vincular ${esc(l.nome)} à TACO">${opcoesTaco(ins.tacoId)}</select>` : ''}</td></tr>`; }).join('')}
           </tbody></table></div>
           <div class="formula" style="margin-top:1rem"><ul>
-            <li>Nutrientes da receita = Σ (valor TACO por 100 g × gramas do ingrediente ÷ 100), com ingredientes crus.</li>
+            <li>Nutrientes da receita = Σ (valor por 100 g × gramas do ingrediente ÷ 100), com ingredientes crus. O valor por 100 g vem do rótulo da embalagem, quando preenchido, ou da TACO.</li><li>Rótulo por porção: valor por 100 g = valor da porção × 100 ÷ tamanho da porção.</li>
             <li>Por 100 g = total ÷ ${n.usouPesoFinal ? `peso final da receita (${fmt.num(n.pesoFinal, 0)} g)` : `soma dos ingredientes (${fmt.num(n.pesoFinal, 0)} g); informe o peso final na ficha para considerar a cocção`} × 100.</li>
             <li>Ingredientes em ml foram convertidos como 1 ml = 1 g. Unidades usam o peso por unidade do insumo.</li>
           </ul></div>
