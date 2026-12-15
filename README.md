@@ -24,7 +24,7 @@ Depois abra http://localhost:5360.
 | `assets/css/base.css` | Identidade visual compartilhada (azul, branco e dourado; botões e cards arredondados) |
 | `assets/css/site.css`, `assets/css/app.css` | Estilos do site e do app (inclui impressão/PDF) |
 | `assets/js/calc.js` | **Todas as fórmulas** (custo, CMV, margem, preço sugerido, ponto de equilíbrio, nutrição) |
-| `assets/js/taco.js` | Recorte de 51 alimentos da TACO 4ª ed. (NEPA/UNICAMP) |
+| `assets/js/taco.js` | TACO 4ª ed. completa (NEPA/UNICAMP): 597 alimentos em 15 grupos, gerada dos CSV do raulfdm/taco-api (MIT) |
 | `assets/js/demo.js` | Segmentos e kits de dados fictícios (sushi, pizza, lanches, marmitas, cozinha geral) |
 | `assets/js/store.js` | Armazenamento no navegador (localStorage) e regras de negócio |
 | `assets/js/pratos.js` + `assets/img/pratos/` | Fotos reais ilustrativas de cada prato (Unsplash e Wikimedia Commons, recortadas em quadrado). A foto é escolhida pelo nome do prato ou no campo "Imagem do prato" da ficha. Créditos e licenças em `creditos.html` |
@@ -58,3 +58,10 @@ Depois abra http://localhost:5360.
 - A TACO não traz açúcares totais nem adicionados: esses campos ficam em branco na tabela nutricional.
 - Itens sem correspondência na TACO são sinalizados e não entram na soma. Confira o rótulo final com um nutricionista.
 - Todos os preços, pratos, fornecedores, compras e despesas de exemplo são fictícios.
+
+## Atualizar a TACO
+
+`assets/js/taco.js` é gerado por `ferramentas/gerar-taco.js` a partir dos CSV de github.com/raulfdm/taco-api (references/csv). Baixe `categories.csv`, `food.csv`, `nutrients.csv` e `fatty-acids.csv` numa pasta e rode:
+
+    node ferramentas/gerar-taco.js PASTA_DOS_CSV assets/js/taco.js conferir   # só compara com o arquivo atual
+    node ferramentas/gerar-taco.js PASTA_DOS_CSV assets/js/taco.js            # gera de novo

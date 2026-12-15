@@ -148,6 +148,37 @@
     return `<option value="">Escolha…</option>` + ordem.map(g => `<optgroup label="${esc(g)}">${grupos[g].map(i => `<option value="${i.id}" ${i.id === sel ? 'selected' : ''}>${esc(i.nome)} (${fmt.brl(i.preco)}/${i.unidade})</option>`).join('')}</optgroup>`).join('');
   }
 
+  /* Explica cada linha do resultado com os números desta ficha (abre e fecha sem JavaScript) */
+  function deOndeVem(f, canal, r) {
+    const S = store.get(), c = S.cfg, b = fmt.brl, p = (v, d = 1) => fmt.pct(v, d);
+    const rend = f.rendimento > 0 ? f.rendimento : 1;
+    const item = (rot, conta, ondeMuda) => `<li><b>${rot}</b><span>${conta}</span>${ondeMuda ? `<span class="onde">${ondeMuda}</span>` : ''}</li>`;
+    const cfgLink = '<a href="#/config">Configurações</a>';
+    const linhas = [
+      item('Ingredientes (porção)', `soma dos ingredientes da receita (${b(r.ingredientesTotal)}) ÷ ${n2(rend)} porç${rend === 1 ? 'ão' : 'ões'} = <b>${b(r.ingredientes)}</b>. Cada ingrediente = quantidade usada, já somando a perda, × preço por g, ml ou unidade do insumo.`, 'Mude em Ingredientes, nesta ficha, ou no preço do insumo em Compras › Insumos.'),
+      item('Embalagens', r.embalagens ? `soma das embalagens marcadas para ${canal === 'delivery' ? 'o delivery' : 'o salão'} = <b>${b(r.embalagens)}</b>.` : `nenhuma embalagem marcada para ${canal === 'delivery' ? 'o delivery' : 'o salão'}.`, 'Mude em Embalagens, nesta ficha.'),
+      item('Custo da ficha (CMV)', `ingredientes + embalagens = ${b(r.ingredientes)} + ${b(r.embalagens)} = <b>${b(r.cmv)}</b>.`)
+    ];
+    if (r.valido) linhas.push(
+      item('CMV %', `custo da ficha ÷ preço de venda = ${b(r.cmv)} ÷ ${b(r.preco)} = <b>${p(r.cmvPct)}</b>. Mostra quanto do preço vai para ingredientes e embalagens.${r.cmvMax ? ` Seu máximo é ${p(r.cmvMax, 0)}.` : ''}`, `Máximo desejado em ${cfgLink} › Metas.`),
+      item(`Impostos (${p(r.impostoPct, 0)})`, `preço × ${p(r.impostoPct, 0)} = ${b(r.preco)} × ${p(r.impostoPct, 0)} = <b>${b(r.imposto)}</b>.`, `Alíquota em ${cfgLink} › Taxas e custos sobre a venda.`),
+      item(`${r.rotuloTaxa} (${p(r.taxaPct, 0)})`, `preço × ${p(r.taxaPct, 0)} = <b>${b(r.taxa)}</b>.`, `Em ${cfgLink} › Taxas e custos sobre a venda.`),
+      ...(r.frete ? [item('Frete absorvido (rateado)', `frete que você banca por pedido ÷ itens por pedido = ${b(c.freteAbsorvido)} ÷ ${n2(c.itensPorPedido > 0 ? c.itensPorPedido : 1)} = <b>${b(r.frete)}</b>.`, `Em ${cfgLink} › Taxas e custos sobre a venda.`)] : []),
+      item('Margem de contribuição', `preço − custo da ficha − impostos − taxa${r.frete ? ' − frete' : ''} = <b>${b(r.mc)}</b> (${p(r.mcPct)} do preço). É o que cada venda deixa para pagar as despesas fixas e dar lucro.`),
+      item(`Despesas fixas (${p(r.opPct, 0)})`, `preço × ${p(r.opPct, 0)} = <b>${b(r.operacional)}</b>. É a parte de aluguel, folha e contas que cada venda precisa cobrir.`, `Percentual em ${cfgLink} › Taxas e custos sobre a venda, ou calcule em Despesas.`),
+      item('Lucro por venda', `margem de contribuição − despesas fixas = ${b(r.mc)} − ${b(r.operacional)} = <b>${b(r.lucro)}</b>. É o que sobra no seu bolso a cada venda.`),
+      item('Margem', `lucro ÷ preço = ${b(r.lucro)} ÷ ${b(r.preco)} = <b>${p(r.margem)}</b>. Fala do lucro, não do custo. Sua meta é ${n2(c.metaMargem)}%.`, `Meta em ${cfgLink} › Metas.`)
+    );
+    const m = c.metaMargem / 100, pm = r.sugerido(m), pc = r.cmvMax ? r.precoCMV(r.cmvMax) : null, p0 = r.sugerido(0);
+    const den = d => `1 − ${p(r.impostoPct, 0)} − ${p(r.taxaPct, 0)} − ${p(r.opPct, 0)}${d ? ' − ' + p(d, 0) : ''}`;
+    linhas.push(
+      item('Preço Mínimo', p0 ? `(custo da ficha${r.frete ? ' + frete' : ''}) ÷ (${den(0)}) = ${b(p0)}, arredondado para <b>${b(calc.arredondaPreco(p0))}</b>. Abaixo dele a venda dá prejuízo.` : 'inviável: as taxas somam 100% ou mais do preço.'),
+      item('Preço Ideal', pm ? `o maior entre dois preços. Pela meta de margem: (custo${r.frete ? ' + frete' : ''}) ÷ (${den(m)}) = ${b(pm)}.${pc ? ` Pelo CMV máximo: custo ÷ ${p(r.cmvMax, 0)} = ${b(r.cmv)} ÷ ${p(r.cmvMax, 0)} = ${b(pc)}.` : ''} Vale ${pc && pc > pm ? 'o do CMV' : 'o da margem'}, arredondado para <b>${b(calc.arredondaPreco(Math.max(pm, pc || 0)))}</b>.` : 'inviável: com essas taxas a meta de margem não fecha.'),
+      item('Arredondamento', 'os preços sugeridos sobem até o próximo final ,90 (por exemplo, 16,31 vira 16,90).')
+    );
+    return `<details class="de-onde"><summary>🔍 De onde vem cada número?</summary><ol>${linhas.join('')}</ol></details>`;
+  }
+
   function resumoCanal(f, canal) {
     const r = store.fichaCalc(f, canal);
     const S = store.get();
@@ -169,7 +200,8 @@
       ${linha('<b>Margem</b> <span class="tiny muted">(lucro ÷ preço)</span>', `<b class="${corMargem(r)}">${fmt.pct(r.margem)}</b>`)}` : ''}
       <span class="rotulo">Preços sugeridos</span>
       <div class="precos3">${tres.map(p => `<button type="button" class="preco3 ${p.id === 'ideal' ? 'ideal' : ''} ${emUso(p) ? 'atual' : ''}" aria-pressed="${emUso(p)}" data-aplicar-preco="${canal}|${p.valor || ''}" ${p.valor ? '' : 'disabled'} title="${esc(p.desc)}"><span class="r">${p.rotulo}</span><span class="v">${p.valor ? fmt.brl(p.valor) : 'inviável'}</span><span class="d">${emUso(p) ? '✓ em uso' : esc(p.desc)}</span></button>`).join('')}</div>
-      <p class="tiny muted" style="margin:.4rem 0 0">Toque num preço para usar, ou digite qualquer valor no campo Preço de venda.</p>`;
+      <p class="tiny muted" style="margin:.4rem 0 0">Toque num preço para usar, ou digite qualquer valor no campo Preço de venda.</p>
+      ${deOndeVem(f, canal, r)}`;
   }
 
   function telaEditorFicha(id) {

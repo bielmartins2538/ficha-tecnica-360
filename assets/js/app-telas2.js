@@ -12,7 +12,16 @@
     nenhuma: ['selo-ruim', 'sem correspondência na TACO']
   };
   const seloTaco = ins => { const m = MATCH[ins.tacoId ? (ins.tacoMatch || 'exata') : 'nenhuma'] || MATCH.nenhuma; return `<span class="selo ${m[0]}">${ins.tacoId ? 'TACO ' + ins.tacoId + ' · ' : ''}${m[1]}</span>`; };
-  const opcoesTaco = sel => `<option value="">Sem correspondência</option>` + FT.TACO.lista.map(t => `<option value="${t.id}" ${+sel === t.id ? 'selected' : ''}>${esc(t.nome)} (nº ${t.id})</option>`).join('');
+  /* Lista da TACO agrupada por tipo de alimento; filtro = texto da busca (sem acento e sem maiúsculas) */
+  const semAcento = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const opcoesTaco = (sel, filtro = '') => {
+    const PULAR = ['de', 'da', 'do', 'das', 'dos', 'com', 'e', 'em', 'a', 'o'];
+    const SINONIMO = { mussarela: 'mozarela', mucarela: 'mozarela', muzarela: 'mozarela' };
+    const termos = semAcento(filtro).split(/[\s,]+/).filter(p => p && !PULAR.includes(p)).map(p => SINONIMO[p] || p);
+    const passa = t => +sel === t.id || termos.every(p => semAcento(t.nome).includes(p));
+    const grupos = FT.TACO.grupos.map(g => [g, FT.TACO.lista.filter(t => t.grupo === g && passa(t))]).filter(([, l]) => l.length);
+    return `<option value="">Sem correspondência</option>` + grupos.map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(t => `<option value="${t.id}" ${+sel === t.id ? 'selected' : ''}>${esc(t.nome)} (nº ${t.id})</option>`).join('')}</optgroup>`).join('');
+  };
 
   A.editarInsumo = (ins) => {
     const S = store.get();
@@ -30,10 +39,12 @@
         <div class="campo largo"><label for="iUn">Comprado por</label><select class="input" id="iUn" ${usado ? 'disabled' : ''}>${[['kg', 'quilo (kg)'], ['L', 'litro (L)'], ['un', 'unidade (un)']].map(([v, n]) => `<option value="${v}" ${v === d.unidade ? 'selected' : ''}>${n}</option>`).join('')}</select>${usado ? '<span class="ajuda">Em uso em fichas: a unidade não pode mudar.</span>' : ''}</div>
         <div class="campo largo"><label for="iPreco">Preço atual por unidade de compra</label>${grupo(campoNum('id="iPreco"', d.preco), { pre: 'R$' })}<span class="ajuda">Atualizado sozinho a cada compra registrada.</span></div>
         <div class="campo largo" id="iGunBox"><label for="iGun">Peso de 1 unidade</label>${grupo(campoNum('id="iGun"', d.gUn), { suf: 'g' })}<span class="ajuda">Opcional, para a tabela nutricional.</span></div>
-        <div class="campo todo"><label for="iTaco">Correspondência na TACO</label><select class="input" id="iTaco">${opcoesTaco(d.tacoId)}</select><span class="ajuda">Escolha só se o alimento for o mesmo. Na dúvida, deixe sem correspondência.</span></div>
+        <div class="campo todo"><label for="iTaco">Correspondência na TACO</label><input class="input" id="iTacoBusca" type="search" placeholder="Buscar entre ${FT.TACO.lista.length} alimentos (ex.: salmão cru)" autocomplete="off" style="margin-bottom:.4rem"><select class="input" id="iTaco">${opcoesTaco(d.tacoId)}</select><span class="ajuda" id="iTacoAjuda">Escolha só se o alimento for o mesmo (cru ou cozido também conta). Na dúvida, deixe sem correspondência.</span></div>
       </div>`,
       acoes: [{ rotulo: 'Cancelar', valor: null }, { rotulo: novo ? 'Cadastrar' : 'Salvar', classe: 'btn-primario', valor: 'ok', submit: true }],
-      aoAbrir: dlg => { const ajusta = () => { $('#iGunBox', dlg).hidden = $('#iUn', dlg).value !== 'un'; }; $('#iUn', dlg).onchange = ajusta; ajusta(); $('#iNome', dlg).focus(); },
+      aoAbrir: dlg => { const ajusta = () => { $('#iGunBox', dlg).hidden = $('#iUn', dlg).value !== 'un'; }; $('#iUn', dlg).onchange = ajusta; ajusta();
+        const busca = $('#iTacoBusca', dlg), selT = $('#iTaco', dlg);
+        busca.oninput = () => { const atual = selT.value; selT.innerHTML = opcoesTaco(atual, busca.value); const n = selT.querySelectorAll('option[value]:not([value=""])').length; $('#iTacoAjuda', dlg).textContent = busca.value ? (n ? `${n} alimento${n === 1 ? '' : 's'} encontrado${n === 1 ? '' : 's'}. Escolha na lista abaixo.` : 'Nada encontrado. A TACO não tem todos os produtos (por exemplo cream cheese, alga nori e tilápia). Tente outra palavra ou deixe sem correspondência.') : 'Escolha só se o alimento for o mesmo (cru ou cozido também conta). Na dúvida, deixe sem correspondência.'; }; $('#iNome', dlg).focus(); },
       aoConfirmar: f => {
         const nome = $('#iNome', f).value.trim();
         const preco = fmt.parse($('#iPreco', f).value);

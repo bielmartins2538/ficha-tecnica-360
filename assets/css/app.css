@@ -106,6 +106,16 @@
 .preco3.atual { border-color: var(--azul-700); background: var(--azul-50); box-shadow: inset 0 0 0 1px var(--azul-700); }
 .preco3 .d { display: block; font-size: .62rem; line-height: 1.2; color: var(--tinta-3); margin-top: .15rem; }
 .preco3.atual .d { color: var(--azul-700); font-weight: 700; }
+.de-onde { margin-top: .7rem; border-top: 1px dashed var(--linha); padding-top: .55rem; }
+.de-onde summary { cursor: pointer; font-weight: 700; font-size: .85rem; color: var(--azul-700); min-height: 32px; display: flex; align-items: center; list-style: none; }
+.de-onde summary::-webkit-details-marker { display: none; }
+.de-onde summary::after { content: '▾'; margin-left: .35rem; transition: transform .15s; }
+.de-onde[open] summary::after { transform: rotate(180deg); }
+.de-onde ol { margin: .4rem 0 0; padding: 0; list-style: none; display: grid; gap: .5rem; }
+.de-onde li { display: grid; gap: .1rem; font-size: .8rem; line-height: 1.4; color: var(--tinta-2); background: var(--azul-50); border-radius: 10px; padding: .45rem .6rem; }
+.de-onde li > b { color: var(--tinta); font-size: .82rem; }
+.de-onde li .onde { font-size: .74rem; color: var(--tinta-3); }
+@media print { .de-onde { display: none; } }
 .preco3 .r { display: block; font-size: .68rem; font-weight: 700; color: var(--tinta-2); text-transform: uppercase; }
 .preco3 .v { display: block; font-weight: 800; font-variant-numeric: tabular-nums; font-size: .95rem; }
 .salvo { font-size: .8rem; color: var(--ok); font-weight: 700; }
