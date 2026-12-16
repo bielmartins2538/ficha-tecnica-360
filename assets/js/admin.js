@@ -248,7 +248,7 @@
     const situacao = vitalicio(c) ? (c.ultimo_pagamento ? 'sem vencimento' : 'aguardando o pagamento')
       : c.vence_em ? `vence em ${dataBR(c.vence_em)}` : 'sem vencimento cadastrado';
     el.innerHTML = `
-      ${liberado && liberado.cliente === c.user_id ? caixaMensagem(c, liberado.msg, 'Pagamento registrado e acesso liberado', 'Agora avise o cliente:') : ''}
+      ${liberado && liberado.cliente === c.user_id ? caixaMensagem(c, liberado.msg, liberado.tit || 'Pagamento registrado e acesso liberado', 'Agora avise o cliente:') : ''}
       <div class="adm-situacao">
         <div><span class="rot">Plano atual</span><span><b>${esc(c.plano || 'Grátis (teste)')}</b>${c.valor != null ? ` · ${brl(c.valor)}` : ''}</span></div>
         <div><span class="rot">Situação</span>${selo(c)} <span class="small muted">${esc(situacao)}</span></div>
@@ -272,12 +272,23 @@
         </form>
       </div>
 
+      <div class="adm-secao"><h3>Trocar de plano</h3><p class="small muted" style="margin:-.3rem 0 .7rem">Sem registrar pagamento: para cortesia, teste, mudança de plano ou voltar ao grátis.</p>
+        <form class="adm-form" id="fTroca">
+          <fieldset class="todo adm-planos q4"><legend class="rot">Novo plano</legend>
+            ${PLANOS.map(p => `<label class="adm-plano"><input type="radio" name="plano" value="${esc(p[0])}" ${(atual ? p === atual : p[1] == null) ? 'checked' : ''}><span><b>${esc(p[0].replace(' (teste)', ''))}${p === atual ? ' <span class="adm-atual">atual</span>' : ''}</b><span class="sub">${p[1] == null ? 'sem cobrança' : brl(p[1]) + (p[2] === 1 ? ' por mês' : p[2] === 12 ? ' por ano' : ' uma vez')}</span></span></label>`).join('')}
+          </fieldset>
+          <label class="campo"><span>Vencimento</span><select class="input" name="modo"></select></label>
+          <label class="campo" id="campoData" hidden><span>Data do vencimento</span><input class="input" type="date" name="data"></label>
+          <label class="campo"><span>Valor do plano (R$)</span><input class="input" name="valor" inputmode="decimal" placeholder="0,00"></label>
+          <p class="todo adm-previa" id="previaTroca" aria-live="polite"></p>
+          <div class="todo"><button class="btn btn-primario" type="submit">Trocar plano</button></div>
+        </form>
+      </div>
+
       <div class="adm-secao"><h3>Pagamentos</h3><div id="pags"><p class="muted">Carregando…</p></div></div>
 
-      <details class="adm-secao adm-manual"><summary><h3>Editar a cobrança à mão</h3><span class="small muted">Para trocar de plano sem pagamento, mudar o vencimento, cancelar ou anotar algo.</span></summary>
+      <details class="adm-secao adm-manual"><summary><h3>Outros ajustes</h3><span class="small muted">Mudar só o vencimento, o WhatsApp, as anotações ou cancelar a assinatura.</span></summary>
         <form class="adm-form" id="fAss" style="margin-top:.8rem">
-          <label class="campo"><span>Plano</span><input class="input" name="plano" list="listaPlanos" value="${esc(c.plano)}" maxlength="60"><datalist id="listaPlanos">${PLANOS.map(p => `<option value="${esc(p[0])}">`).join('')}</datalist></label>
-          <label class="campo"><span>Valor do plano (R$)</span><input class="input" name="valor" inputmode="decimal" value="${valorTxt(c.valor)}" placeholder="0,00"></label>
           <label class="campo"><span>Próximo vencimento</span><input class="input" type="date" name="vence" value="${c.vence_em || ''}"></label>
           <label class="campo"><span>WhatsApp do cliente</span><input class="input" name="telefone" inputmode="tel" value="${esc(c.telefone || '')}" placeholder="(16) 99999-9999"></label>
           <label class="campo todo"><span>Anotações (o cliente não vê)</span><input class="input" name="obs" value="${esc(c.observacoes || '')}" maxlength="500" placeholder="Ex.: paga todo dia 10 por Pix"></label>
@@ -336,14 +347,59 @@
       });
     };
 
+    /* ---- Trocar de plano (sem pagamento) ---- */
+    const ft = $('#fTroca', el);
+    const planoT = () => planoDe((ft.querySelector('[name=plano]:checked') || {}).value);
+    const opcoes = () => {
+      const p = planoT(); if (!p) return;
+      const ops = [];
+      if (p[2] > 0 && c.vence_em) ops.push(['manter', `Manter o atual (${dataBR(c.vence_em)})`]);
+      if (p[2] > 0) ops.push(['liberar', `Liberar por ${p[2] === 1 ? '1 mês' : p[2] + ' meses'} a partir de hoje`]);
+      ops.push(['sem', 'Sem vencimento']);
+      ops.push(['data', 'Escolher a data']);
+      ft.modo.innerHTML = ops.map(([v, r]) => `<option value="${v}">${r}</option>`).join('');
+      ft.modo.value = ops[0][0];
+      ft.valor.value = valorTxt(p[1]);
+    };
+    const venceT = () => {
+      const p = planoT(), m = ft.modo.value;
+      if (m === 'manter') return c.vence_em;
+      if (m === 'liberar') return somarMeses(hojeISO(), p[2]);
+      if (m === 'data') return ft.data.value || null;
+      return null;
+    };
+    const previaT = () => {
+      const p = planoT(); if (!p) return;
+      $('#campoData', el).hidden = ft.modo.value !== 'data';
+      const v = num(ft.valor.value), ate = venceT();
+      const mesmo = p === atual && (ate || null) === (c.vence_em || null) && (v == null ? c.valor == null : +v === +c.valor) && !c.cancelado;
+      $('#previaTroca', el).innerHTML = mesmo ? 'Nada muda: o cliente já está assim.'
+        : `Vai ficar: plano <b>${esc(p[0])}</b>${v != null && !Number.isNaN(v) ? ` (${brl(v)})` : ''}, ${ate ? `acesso até <b>${dataBR(ate)}</b>` : '<b>sem vencimento</b>'}${c.cancelado ? ', assinatura reativada' : ''}. Nenhum pagamento é registrado.`;
+      ft.querySelector('[type=submit]').disabled = mesmo;
+    };
+    ft.addEventListener('change', e => { if (e.target.name === 'plano') opcoes(); previaT(); });
+    ft.addEventListener('input', previaT);
+    opcoes(); previaT();
+    ft.onsubmit = e => {
+      e.preventDefault();
+      const p = planoT(), v = num(ft.valor.value), ate = venceT();
+      if (Number.isNaN(v) || (v != null && v < 0)) { toast('Confira o valor do plano.', true); ft.valor.focus(); return; }
+      if (ft.modo.value === 'data' && !ate) { toast('Escolha a data do vencimento.', true); ft.data.focus(); return; }
+      agir(ft.querySelector('[type=submit]'), async () => {
+        await N.rpc('admin_salvar_assinatura', { p_cliente: c.user_id, p_plano: p[0], p_valor: v, p_vence: ate, p_telefone: c.telefone || '', p_observacoes: c.observacoes || '', p_cancelado: false });
+        const nomeP = p[0].replace(' (teste)', '');
+        liberado = { cliente: c.user_id, tit: 'Plano alterado', msg: `Olá! Seu plano no Margem no Prato agora é o ${nomeP}${ate ? ', com acesso liberado até ' + dataBR(ate) : (/vital/i.test(p[0]) ? ', sem data de vencimento' : '')}.\n\nPara entrar: ${linkApp()}\n\nQualquer dúvida, é só responder.` };
+        await recarregarCliente();
+        toast(`Plano trocado para ${nomeP}.`);
+      });
+    };
+
     /* ---- Editar à mão ---- */
     const fa = $('#fAss', el);
-    fa.plano.addEventListener('change', e => { const p = planoDe(e.target.value); if (p) { fa.valor.value = valorTxt(p[1]); if (!p[2]) fa.vence.value = ''; } });
     fa.onsubmit = e => {
-      e.preventDefault(); const valor = num(fa.valor.value);
-      if (Number.isNaN(valor) || valor < 0) { toast('Confira o valor do plano.', true); return; }
+      e.preventDefault();
       agir(fa.querySelector('[type=submit]'), async () => {
-        await N.rpc('admin_salvar_assinatura', { p_cliente: c.user_id, p_plano: fa.plano.value, p_valor: valor, p_vence: fa.vence.value || null, p_telefone: fa.telefone.value, p_observacoes: fa.obs.value, p_cancelado: fa.cancelado.checked });
+        await N.rpc('admin_salvar_assinatura', { p_cliente: c.user_id, p_plano: c.plano, p_valor: c.valor, p_vence: fa.vence.value || null, p_telefone: fa.telefone.value, p_observacoes: fa.obs.value, p_cancelado: fa.cancelado.checked });
         await recarregarCliente();
       }, 'Cobrança salva.');
     };
