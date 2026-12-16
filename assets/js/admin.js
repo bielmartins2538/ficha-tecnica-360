@@ -60,6 +60,36 @@
       dlgCf.showModal();
     });
   }
+  /* ---------- Cópia de segurança (baixa tudo para o computador do administrador) ---------- */
+  const CHAVE_BACKUP = 'ft360:admin:ultimoBackup';
+  const ultimoBackup = () => { try { return localStorage.getItem(CHAVE_BACKUP); } catch (e) { return null; } };
+  function avisoBackup() {
+    const u = ultimoBackup(); const d = u ? Math.floor((Date.now() - new Date(u)) / 864e5) : null;
+    if (d != null && d < 7) return `<p class="adm-backup-ok small muted">Última cópia de segurança neste computador: ${dataHora(u)}.</p>`;
+    return `<div class="adm-backup" role="status"><div><b>${u ? `Faz ${dias(d)} sem cópia de segurança` : 'Nenhuma cópia de segurança feita neste computador'}</b>
+        <span class="small">O plano grátis do banco não guarda cópias sozinho. Baixe uma por semana e guarde num lugar seguro (por exemplo, uma pasta particular do Google Drive).</span></div>
+      <button class="btn btn-ouro btn-sm" data-backup>Fazer a cópia agora</button></div>`;
+  }
+  async function fazerBackup(btn) {
+    await agir(btn, async () => {
+      const lista = await N.rpc('admin_clientes');
+      const saida = [];
+      for (let i = 0; i < lista.length; i++) {
+        const c = lista[i];
+        if (btn && btn.isConnected) btn.textContent = `Copiando ${i + 1} de ${lista.length}…`;
+        const dados = c.salvo_em ? await N.rpc('admin_dados', { p_cliente: c.user_id }) : null;
+        const pagamentos = await N.rpc('admin_pagamentos', { p_cliente: c.user_id });
+        saida.push({ ...c, dados, pagamentos });
+      }
+      const arq = { app: 'Gestão A & B', tipo: 'copia-de-seguranca', versao: 1, gerado_em: new Date().toISOString(), por: N.usuario && N.usuario.email, clientes: saida };
+      const nomeArq = `gestao-ab-copia-de-seguranca-${hojeISO()}.json`;
+      baixar(nomeArq, JSON.stringify(arq), 'application/json');
+      try { localStorage.setItem(CHAVE_BACKUP, arq.gerado_em); } catch (e) { /* sem armazenamento: só não lembra a data */ }
+      telaPrincipal();
+      toast(`Cópia baixada: ${nomeArq} (${lista.length} cliente${lista.length === 1 ? '' : 's'}).`);
+    });
+  }
+
   async function agir(btn, fn, okMsg) {
     const rot = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = 'Aguarde…'; }
     try { const r = await fn(); if (okMsg) toast(okMsg); return r; }
@@ -95,7 +125,7 @@
     const f = FILTROS.find(x => x[0] === filtro) || FILTROS[0];
     const q = busca.trim().toLowerCase();
     const vis = clientes.filter(f[2]).filter(c => !q || [c.email, c.negocio, c.telefone, c.plano].some(v => String(v || '').toLowerCase().includes(q)));
-    raiz.innerHTML = `
+    raiz.innerHTML = `${avisoBackup()}
       <section class="adm-kpis" aria-label="Resumo">
         <div class="adm-kpi"><div class="rot">Clientes</div><div class="val">${clientes.length}</div><div class="det">${ativos7} entraram nos últimos 7 dias</div></div>
         <div class="adm-kpi ok"><div class="rot">Em dia</div><div class="val">${conta('emdia')}</div><div class="det">pagamento válido por mais de 5 dias</div></div>
@@ -106,7 +136,7 @@
       <section class="card">
         <div class="adm-filtros">
           <input class="input" type="search" id="busca" placeholder="Buscar por e-mail, restaurante ou telefone" value="${esc(busca)}" aria-label="Buscar clientes">
-          <div class="dir"><button class="btn btn-claro btn-sm" id="atualizar">Atualizar</button><button class="btn btn-claro btn-sm" id="csv">Baixar planilha</button></div>
+          <div class="dir"><button class="btn btn-claro btn-sm" id="atualizar">Atualizar</button><button class="btn btn-claro btn-sm" id="csv">Baixar planilha</button><button class="btn btn-claro btn-sm" data-backup>Cópia de segurança</button></div>
         </div>
         <div class="adm-filtros" role="group" aria-label="Filtrar por situação">
           ${FILTROS.map(([id, rot, fn]) => `<button class="adm-chip" data-filtro="${id}" aria-pressed="${filtro === id}">${rot}<span class="n">${clientes.filter(fn).length}</span></button>`).join('')}
@@ -131,6 +161,7 @@
     const f = e.target.closest('[data-filtro]'); if (f) { filtro = f.dataset.filtro; telaPrincipal(); return; }
     if (e.target.closest('#atualizar')) { await agir(e.target.closest('#atualizar'), carregar); telaPrincipal(); return; }
     if (e.target.closest('#csv')) { baixarCsv(); return; }
+    if (e.target.closest('[data-backup]')) { fazerBackup(e.target.closest('[data-backup]')); return; }
     const tr = e.target.closest('[data-abrir], tbody tr[data-id]'); if (tr) abrir(tr.dataset.abrir || tr.dataset.id, 'resumo');
   });
 
@@ -143,7 +174,7 @@
     const col = ['negocio', 'email', 'telefone', 'plano', 'valor', 'vence_em', 'situacao', 'ultimo_pagamento', 'criado_em', 'ultimo_login', 'fichas', 'insumos', 'confirmado', 'bloqueado'];
     const cel = v => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const linhas = clientes.map(c => col.map(k => cel(k === 'situacao' ? status(c).rot : k === 'valor' && c.valor != null ? (+c.valor).toFixed(2).replace('.', ',') : c[k])).join(';'));
-    baixar(`clientes-margem-no-prato-${hojeISO()}.csv`, '﻿' + [col.join(';'), ...linhas].join('\n'), 'text/csv;charset=utf-8');
+    baixar(`clientes-gestao-ab-${hojeISO()}.csv`, '﻿' + [col.join(';'), ...linhas].join('\n'), 'text/csv;charset=utf-8');
   }
 
   /* ---------- Janela do cliente ---------- */

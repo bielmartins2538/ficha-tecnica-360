@@ -149,6 +149,8 @@
       <li><b>Comprar</b> = precisa − já tem. Itens em unidade são arredondados para cima.</li>
       <li><b>Fornecedor</b>: o de menor preço na última compra ou cotação de cada um.</li>
       <li><b>Economia pelo melhor preço</b>: quanto você deixa de gastar comprando de cada fornecedor mais barato, comparado ao preço atual dos insumos.</li></ul>` },
+    pedirCotacao: { t: 'Pedir cotação', h: () => `<p>Peça preço de <b>vários itens a vários fornecedores</b> de uma vez.</p><ol><li><b>Itens:</b> marque o que quer cotar. A quantidade é opcional. <b>Usar a lista de compras</b> marca tudo o que falta comprar, já com a quantidade.</li><li><b>Fornecedores:</b> marque para quem pedir.</li><li><b>Enviar:</b> cada fornecedor ganha um botão com a mensagem pronta e o nome dele. O WhatsApp não deixa um site mandar sozinho para vários contatos, então toque em um por vez. Sem WhatsApp cadastrado, use <b>Copiar</b>.</li></ol>` },
+    registrarPrecos: { t: 'Registrar os preços recebidos', h: () => `<p>Quando o fornecedor responder, escolha o nome dele e digite os preços de cada item, <b>por unidade do insumo</b> (por kg, L ou un). O que ele não passou, deixe em branco.</p><p>Os preços vão para o <b>Comparativo</b> e para a lista de compras, que sugere o fornecedor mais barato. O custo das fichas só muda quando você registra uma <b>compra</b>.</p>` },
     cotacao: { t: 'Cotação', h: () => `<p>Anote preços que os fornecedores ofereceram, mesmo sem comprar.</p>
       <ul><li><b>Comparativo</b>: o último preço de cada fornecedor para cada insumo, com o mais barato em destaque.</li>
       <li>A lista de compras usa esses preços para sugerir de quem comprar.</li>

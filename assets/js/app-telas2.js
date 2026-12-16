@@ -186,7 +186,8 @@
     }
     return {
       titulo: 'Compras e fornecedores',
-      html: `<div class="abas" role="tablist">${abas.map(([id, n]) => `<button role="tab" aria-selected="${aba === id}" class="${aba === id ? 'ativo' : ''}" data-aba="${id}">${n}</button>`).join('')}</div>${corpo}`,
+      topo: aba === 'lista' && S.fichas.length ? '<button class="btn btn-primario btn-sm" data-imprimir>🖨️ Imprimir ou salvar PDF</button>' : '',
+      html: `<div class="abas nao-imprimir" role="tablist">${abas.map(([id, n]) => `<button role="tab" aria-selected="${aba === id}" class="${aba === id ? 'ativo' : ''}" data-aba="${id}">${n}</button>`).join('')}</div>${corpo}`,
       montar(el) {
         el.addEventListener('click', async e => {
           const t = e.target.closest('button'); if (!t) return;
@@ -280,7 +281,7 @@
     const fichas = ordenar(S.fichas);
     if (!fichas.length) return '<section class="card vazio">Cadastre fichas técnicas para montar a lista de compras.</section>';
     return `<div class="grade">
-      <section class="card"><div class="card-titulo"><h2>Quanto você espera vender${aj('listaPeriodo')}</h2></div>
+      <section class="card nao-imprimir"><div class="card-titulo"><h2>Quanto você espera vender${aj('listaPeriodo')}</h2></div>
         <div class="campos">
           <div class="campo largo"><label for="lPer">Período</label><select class="input" id="lPer">${[['semana', 'Próximos 7 dias'], ['quinzena', 'Próximos 15 dias'], ['mes', 'Próximos 30 dias']].map(([v, n]) => `<option value="${v}" ${p.periodo === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
           <div class="campo largo"><label for="lDlv">Vendas pelo delivery</label>${grupo(campoNum('id="lDlv"', p.deliveryPct), { suf: '%' })}<span class="ajuda">Para contar as embalagens de entrega.</span></div>
@@ -301,7 +302,7 @@
     L.itens.forEach(i => { const k = i.melhor ? i.melhor.fornecedorId : 'sem'; (grupos[k] = grupos[k] || []).push(i); });
     const ordem = Object.keys(grupos).sort((a, b) => (a === 'sem') - (b === 'sem') || ((store.fornecedor(a) || {}).nome || '').localeCompare((store.fornecedor(b) || {}).nome || '', 'pt-BR'));
     setTimeout(() => rotular(box), 0);
-    box.innerHTML = `<section class="card"><div class="card-titulo"><h2>O que comprar${aj('listaComprar')}</h2><span class="small muted">próximos ${L.dias} dias</span></div>
+    box.innerHTML = `<section class="card"><div class="so-impressao cab-impressao"><b>${esc(store.get().cfg.negocio || 'Lista de compras')}</b> · Lista de compras · próximos ${L.dias} dias · ${fmt.data(hoje())}</div><div class="card-titulo"><h2>O que comprar${aj('listaComprar')}</h2><span class="small muted">próximos ${L.dias} dias</span></div>
       <dl class="kpis-mini num">
         <div><dt>Custo estimado</dt><dd>${fmt.brl(L.total)}</dd></div>
         <div><dt>Itens a comprar</dt><dd>${L.itens.filter(i => i.comprar > 0).length} de ${L.itens.length}</dd></div>
@@ -352,12 +353,60 @@
     });
   }
 
+  /* Cotação: vários itens para vários fornecedores. A seleção fica na memória enquanto o app está aberto. */
+  const cot = { itens: null, forn: null, busca: '' };
+  function cotIniciar(S) {
+    if (!cot.itens) {
+      cot.itens = {};
+      store.listaCompras().itens.filter(i => i.comprar > 0).forEach(i => { cot.itens[i.ins.id] = i.ins.unidade === 'un' ? Math.ceil(i.comprar - 1e-9) : Math.ceil(i.comprar * 100 - 1e-9) / 100; });
+    }
+    Object.keys(cot.itens).forEach(id => { if (!store.insumo(id)) delete cot.itens[id]; });
+    if (!cot.forn) cot.forn = new Set(S.fornecedores.map(f => f.id));
+    [...cot.forn].forEach(id => { if (!store.fornecedor(id)) cot.forn.delete(id); });
+  }
+  const cotSelecionados = () => ordenar(Object.keys(cot.itens).map(id => store.insumo(id)).filter(Boolean)).map(ins => ({ ins, qtd: cot.itens[ins.id] }));
+  function msgCotacao(fo, itens) {
+    return `Olá${fo ? ', ' + fo.nome : ''}! Pode me passar o preço atual destes itens?\n\n` +
+      itens.map(({ ins, qtd }) => `• ${ins.nome}${qtd > 0 ? ': ' + qtdTxt(qtd, ins.unidade) : ''}`).join('\n') + '\n\nObrigado!';
+  }
+
   function htmlCotacao(S) {
+    cotIniciar(S);
     const ins = ordenar(S.insumos);
     const linhas = ins.map(i => ({ i, precos: store.precosPorFornecedor(i.id) })).filter(x => x.precos.length)
       .sort((a, b) => (b.precos.length > 1) - (a.precos.length > 1) || a.i.nome.localeCompare(b.i.nome, 'pt-BR'));
     const delCot = p => p.origem === 'cotação' ? ` <button type="button" class="btn btn-fantasma btn-icone btn-mini" data-del-cot="${p.id}" aria-label="Excluir esta cotação">✕</button>` : '';
-    return `<div class="grade g-21">
+    return `<section class="card"><div class="card-titulo"><h2>Pedir cotação${aj('pedirCotacao')}</h2><span class="small muted">vários itens, vários fornecedores</span></div>
+        ${!ins.length ? '<p class="muted small">Cadastre insumos primeiro.</p>' : `<div class="cot-passos">
+          <div class="cot-passo"><h3>1. Itens <span class="small muted" id="cotN"></span></h3>
+            <div class="cot-barra"><input class="input" type="search" id="cotBusca" placeholder="Buscar insumo" aria-label="Buscar insumo" value="${esc(cot.busca)}">
+              <button type="button" class="btn btn-claro btn-sm" data-cot="lista">Usar a lista de compras</button><button type="button" class="btn btn-fantasma btn-sm" data-cot="limpar">Desmarcar todos</button></div>
+            <div class="cot-itens" id="cotItens">${ins.map(i => { const on = i.id in cot.itens; return `<div class="cot-item ${on ? 'on' : ''}" data-nome="${esc(semAcentoCot(i.nome))}">
+              <label><input type="checkbox" data-cot-ins="${i.id}" ${on ? 'checked' : ''}><span>${esc(i.nome)}${i.tipo === 'embalagem' ? ' <span class="selo selo-azul">embalagem</span>' : ''}</span></label>
+              <span class="cot-qtd">${grupo(campoNum(`data-cot-qtd="${i.id}" aria-label="Quantidade de ${esc(i.nome)}" placeholder="qtd."`, on && cot.itens[i.id] > 0 ? cot.itens[i.id] : null), { suf: i.unidade })}</span></div>`; }).join('')}
+              <p class="muted small" id="cotVazio" hidden>Nenhum insumo com esse nome.</p></div>
+            <span class="ajuda">A quantidade é opcional. Sem ela, a mensagem pede só o preço.</span>
+          </div>
+          <div class="cot-passo"><h3>2. Fornecedores</h3>
+            ${S.fornecedores.length ? `<div class="cot-forns">${ordenar(S.fornecedores).map(f => `<label class="cot-forn"><input type="checkbox" data-cot-forn="${f.id}" ${cot.forn.has(f.id) ? 'checked' : ''}><span><b>${esc(f.nome)}</b><span class="tiny ${linkWhats(f.telefone, 'x') ? 'muted' : 'cor-atencao'}">${linkWhats(f.telefone, 'x') ? 'WhatsApp cadastrado' : 'sem WhatsApp: use Copiar'}</span></span></label>`).join('')}</div>` : '<p class="muted small">Nenhum fornecedor cadastrado.</p>'}
+            <button type="button" class="btn btn-fantasma btn-sm" id="novoForn">+ Fornecedor</button>
+            <h3 style="margin-top:1rem">3. Enviar</h3>
+            <div id="cotEnvio"></div>
+          </div>
+        </div>`}
+      </section>
+
+      <section class="card"><div class="card-titulo"><h2>Registrar os preços recebidos${aj('registrarPrecos')}</h2></div>
+        <form id="fCot" novalidate>
+          <div class="campos">
+            <div class="campo largo"><label for="cForn">Fornecedor que respondeu</label><select class="input" id="cForn" required><option value="">Escolha…</option>${ordenar(S.fornecedores).map(f => `<option value="${f.id}">${esc(f.nome)}</option>`).join('')}</select><button type="button" class="btn btn-fantasma btn-sm" id="cNovoForn">+ Fornecedor</button></div>
+            <div class="campo largo"><label for="cData">Data</label><input class="input" type="date" id="cData" value="${hoje()}" max="${hoje()}"></div>
+          </div>
+          <div id="cotPrecos" style="margin-top:.8rem"></div>
+        </form>
+        <p class="tiny muted" style="margin:.6rem 0 0">Cotação não muda o custo das fichas. Quando comprar, registre em Registrar compra.</p>
+      </section>
+
       <section class="card"><div class="card-titulo"><h2>Comparativo de preços${aj('cotacao')}</h2><span class="small muted">último preço de cada fornecedor</span></div>
         ${linhas.length ? `<div class="tabela-wrap"><table class="tabela num tabela-empilhada"><thead><tr><th>Insumo</th><th class="dir">Preço nas fichas</th><th>Melhor oferta</th><th>Outros fornecedores</th></tr></thead><tbody>
         ${linhas.map(({ i, precos }) => { const m = precos[0], dif = i.preco > 0 ? m.precoUnit / i.preco - 1 : null; return `<tr>
@@ -365,63 +414,88 @@
           <td><b class="${dif != null && dif < -0.0001 ? 'cor-ok' : ''}">${fmt.brl(m.precoUnit)}/${i.unidade}</b>${dif != null && dif < -0.0001 ? ` <span class="selo selo-ok">${fmt.pct(-dif)} mais barato</span>` : ''}${delCot(m)}<br><span class="tiny muted">${origemTxt(m)}</span></td>
           <td>${precos.slice(1).map(o => `<div>${fmt.brl(o.precoUnit)}/${i.unidade} <span class="cor-ruim tiny">+${fmt.pct(o.precoUnit / m.precoUnit - 1)}</span>${delCot(o)}<br><span class="tiny muted">${origemTxt(o)}</span></div>`).join('') || '<span class="tiny muted">Só um fornecedor. Peça cotação a outro.</span>'}</td></tr>`; }).join('')}
         </tbody></table></div>` : '<p class="muted small">Registre compras ou cotações com fornecedor para comparar preços.</p>'}
-        <p class="tiny muted" style="margin:.6rem 0 0">Cotação não muda o custo das fichas. Quando comprar, registre em Registrar compra.</p>
-      </section>
-      <div class="pilha">
-        <section class="card"><div class="card-titulo"><h2>Registrar cotação${aj('cotacao')}</h2></div>
-          <form id="fCot" class="campos" novalidate>
-            <div class="campo largo"><label for="cData">Data</label><input class="input" type="date" id="cData" value="${hoje()}" max="${hoje()}"></div>
-            <div class="campo largo"><label for="cForn">Fornecedor</label><select class="input" id="cForn" required><option value="">Escolha…</option>${S.fornecedores.map(f => `<option value="${f.id}">${esc(f.nome)}</option>`).join('')}</select><button type="button" class="btn btn-fantasma btn-sm" id="cNovoForn">+ Fornecedor</button></div>
-            <div class="campo todo"><label for="cIns">Insumo</label><select class="input" id="cIns" required><option value="">Escolha…</option>${ins.map(i => `<option value="${i.id}">${esc(i.nome)}</option>`).join('')}</select></div>
-            <div class="campo todo"><label for="cPreco">Preço oferecido</label>${grupo(campoNum('id="cPreco"', null), { pre: 'R$', suf: 'por <span id="cUn">kg</span>' })}</div>
-            <div class="campo todo"><button class="btn btn-primario" type="submit">Registrar cotação</button></div>
-          </form>
-        </section>
-        <section class="card"><div class="card-titulo"><h2>Pedir cotação</h2></div>
-          ${S.fornecedores.length ? `<div class="campos"><div class="campo todo"><label for="pcForn">Fornecedor</label><select class="input" id="pcForn">${S.fornecedores.map(f => `<option value="${f.id}">${esc(f.nome)}</option>`).join('')}</select></div>
-          <div class="campo todo"><label for="pcMsg">Mensagem</label><textarea class="input" id="pcMsg" rows="8"></textarea><span class="ajuda" id="pcAjuda"></span></div></div>
-          <div class="ferramentas" style="margin-top:.6rem"><button type="button" class="btn btn-claro btn-sm" id="pcCopiar">Copiar mensagem</button><a class="btn btn-ouro btn-sm" id="pcWhats" target="_blank" rel="noopener" hidden>Enviar no WhatsApp</a></div>` : '<p class="muted small">Cadastre um fornecedor primeiro.</p>'}
-        </section>
-      </div>
-    </div>`;
+      </section>`;
   }
+  const semAcentoCot = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
   function montarCotacao(el) {
     rotular(el);
-    const form = $('#fCot', el);
-    if (form) {
-      const un = () => { const i = store.insumo($('#cIns', el).value); $('#cUn', el).textContent = i ? i.unidade : 'kg'; };
-      form.addEventListener('change', un);
-      form.addEventListener('submit', e => {
-        e.preventDefault();
-        const fornecedorId = $('#cForn', el).value, insumoId = $('#cIns', el).value, precoUnit = fmt.parse($('#cPreco', el).value);
-        if (!fornecedorId) { $('#cForn', el).focus(); toast('Escolha o fornecedor que passou o preço.', 'aviso'); return; }
-        if (!insumoId) { $('#cIns', el).focus(); toast('Escolha o insumo.', 'aviso'); return; }
-        if (!(precoUnit > 0)) { $('#cPreco', el).focus(); toast('Informe o preço oferecido.', 'aviso'); return; }
-        store.registrarCotacao({ data: $('#cData', el).value || hoje(), insumoId, fornecedorId, precoUnit });
-        toast('Cotação registrada. O custo das fichas não mudou.'); A.render();
+    const box = $('#cotItens', el);
+    const desenharEnvio = () => {
+      const itens = cotSelecionados();
+      const n = $('#cotN', el); if (n) n.textContent = itens.length ? `· ${itens.length} marcado${itens.length === 1 ? '' : 's'}` : '';
+      const env = $('#cotEnvio', el);
+      if (env) {
+        const forns = ordenar(store.get().fornecedores.filter(f => cot.forn.has(f.id)));
+        env.innerHTML = !itens.length ? '<p class="muted small">Marque pelo menos um item.</p>' : !forns.length ? '<p class="muted small">Marque pelo menos um fornecedor.</p>'
+          : `<div class="cot-envios">${forns.map(f => { const msg = msgCotacao(f, itens), url = linkWhats(f.telefone, msg); return `<div class="cot-envio"><b>${esc(f.nome)}</b>
+              <div class="ferramentas">${url ? `<a class="btn btn-ouro btn-sm" href="${url}" target="_blank" rel="noopener" data-enviado="${f.id}">Enviar no WhatsApp</a>` : ''}<button type="button" class="btn btn-claro btn-sm" data-cot-copiar="${f.id}">Copiar</button></div></div>`; }).join('')}</div>
+            <details class="de-onde"><summary>Ver a mensagem</summary><pre class="cot-previa">${esc(msgCotacao(forns[0], itens))}</pre></details>
+            <p class="tiny muted" style="margin:.5rem 0 0">O WhatsApp não deixa um site mandar sozinho para vários contatos: toque em cada botão. Cada fornecedor recebe a mensagem com o próprio nome.</p>`;
+      }
+      const pr = $('#cotPrecos', el);
+      if (pr) {
+        const lista = itens.length ? itens : [];
+        pr.innerHTML = lista.length ? `<div class="tabela-wrap"><table class="tabela num"><thead><tr><th>Insumo</th><th class="dir">Preço nas fichas</th><th class="dir" style="width:12rem">Preço oferecido</th></tr></thead><tbody>
+            ${lista.map(({ ins }) => `<tr><td><b>${esc(ins.nome)}</b></td><td class="dir">${fmt.brl(ins.preco)}/${ins.unidade}</td><td class="dir">${grupo(campoNum(`data-rc="${ins.id}" aria-label="Preço oferecido de ${esc(ins.nome)}"`, null), { pre: 'R$', suf: '/' + ins.unidade })}</td></tr>`).join('')}
+          </tbody></table></div>
+          <div class="ferramentas" style="margin-top:.7rem"><button class="btn btn-primario" type="submit">Registrar preços</button><span class="tiny muted">Deixe em branco o que o fornecedor não passou.</span></div>`
+          : '<p class="muted small">Marque os itens em "Pedir cotação" para digitar os preços de cada um aqui.</p>';
+      }
+    };
+    if (box) {
+      const filtrar = () => {
+        const q = semAcentoCot(cot.busca).trim(); let vis = 0;
+        box.querySelectorAll('.cot-item').forEach(d => { const ok = !q || d.dataset.nome.includes(q); d.hidden = !ok; if (ok) vis++; });
+        $('#cotVazio', el).hidden = vis > 0;
+      };
+      $('#cotBusca', el).addEventListener('input', e => { cot.busca = e.target.value; filtrar(); });
+      filtrar();
+      el.addEventListener('change', e => {
+        const t = e.target;
+        if (t.dataset.cotIns) {
+          const id = t.dataset.cotIns, linha = t.closest('.cot-item'), q = linha.querySelector('[data-cot-qtd]');
+          if (t.checked) { const v = fmt.parse(q.value); cot.itens[id] = v > 0 ? v : null; } else delete cot.itens[id];
+          linha.classList.toggle('on', t.checked); desenharEnvio();
+        }
+        if (t.dataset.cotForn) { if (t.checked) cot.forn.add(t.dataset.cotForn); else cot.forn.delete(t.dataset.cotForn); desenharEnvio(); }
+      });
+      el.addEventListener('input', e => {
+        const t = e.target; if (!t.dataset.cotQtd) return;
+        const id = t.dataset.cotQtd, v = fmt.parse(t.value), cb = t.closest('.cot-item').querySelector('[data-cot-ins]');
+        if (t.value.trim() && !cb.checked) { cb.checked = true; t.closest('.cot-item').classList.add('on'); }
+        if (cb.checked) cot.itens[id] = v > 0 ? v : null;
+        desenharEnvio();
       });
     }
-    const sel = $('#pcForn', el);
-    if (sel) {
-      const gerar = () => {
-        const fo = store.fornecedor(sel.value);
-        const lista = store.listaCompras().itens.filter(i => i.comprar > 0);
-        const dele = lista.filter(i => i.precos.some(p => p.fornecedorId === fo.id));
-        const itens = dele.length ? dele : lista;
-        $('#pcMsg', el).value = mensagem(fo, itens, 'cotacao');
-        $('#pcAjuda', el).textContent = itens.length ? (dele.length ? 'Itens da lista de compras que este fornecedor já vendeu ou cotou. Edite à vontade.' : 'Todos os itens da lista de compras. Edite à vontade.') : 'A lista de compras está vazia. Escreva os itens na mensagem.';
-        atualizarWa();
-      };
-      const atualizarWa = () => { const fo = store.fornecedor(sel.value), a = $('#pcWhats', el), url = fo && linkWhats(fo.telefone, $('#pcMsg', el).value); a.hidden = !url; if (url) a.href = url; };
-      sel.addEventListener('change', gerar);
-      $('#pcMsg', el).addEventListener('input', atualizarWa);
-      $('#pcCopiar', el).addEventListener('click', () => copiar($('#pcMsg', el).value));
-      gerar();
-    }
     el.addEventListener('click', async e => {
-      const t = e.target.closest('[data-del-cot]'); if (!t) return;
-      if (await confirmar('Excluir cotação?', 'Ela sai do comparativo de preços.', 'Excluir', 'btn-perigo')) { const S = store.get(); S.cotacoes = store.cotacoes().filter(c => c.id !== t.dataset.delCot); store.save(); A.render(); }
+      const b = e.target.closest('[data-cot]');
+      if (b && b.dataset.cot === 'limpar') { cot.itens = {}; A.render(); return; }
+      if (b && b.dataset.cot === 'lista') {
+        const L = store.listaCompras().itens.filter(i => i.comprar > 0);
+        if (!L.length) { toast('A lista de compras está vazia: informe as vendas previstas em Lista de compras.', 'aviso'); return; }
+        L.forEach(i => { cot.itens[i.ins.id] = i.ins.unidade === 'un' ? Math.ceil(i.comprar - 1e-9) : Math.ceil(i.comprar * 100 - 1e-9) / 100; });
+        A.render(); toast(`${L.length} itens da lista de compras marcados.`); return;
+      }
+      const c = e.target.closest('[data-cot-copiar]');
+      if (c) { copiar(msgCotacao(store.fornecedor(c.dataset.cotCopiar), cotSelecionados())); return; }
+      const t = e.target.closest('[data-del-cot]');
+      if (t && await confirmar('Excluir cotação?', 'Ela sai do comparativo de preços.', 'Excluir', 'btn-perigo')) { const S = store.get(); S.cotacoes = store.cotacoes().filter(x => x.id !== t.dataset.delCot); store.save(); A.render(); }
     });
+    const form = $('#fCot', el);
+    if (form) form.addEventListener('submit', e => {
+      e.preventDefault();
+      const fornecedorId = $('#cForn', el).value;
+      if (!fornecedorId) { $('#cForn', el).focus(); toast('Escolha o fornecedor que passou os preços.', 'aviso'); return; }
+      const campos = [...form.querySelectorAll('[data-rc]')].filter(i => i.value.trim());
+      if (!campos.length) { toast('Digite pelo menos um preço.', 'aviso'); return; }
+      const ruim = campos.find(i => !(fmt.parse(i.value) > 0));
+      if (ruim) { ruim.focus(); toast('Confira o preço destacado.', 'aviso'); return; }
+      const data = $('#cData', el).value || hoje();
+      campos.forEach(i => store.registrarCotacao({ data, insumoId: i.dataset.rc, fornecedorId, precoUnit: fmt.parse(i.value) }));
+      toast(`${campos.length} preço${campos.length === 1 ? '' : 's'} de ${esc(store.fornecedor(fornecedorId).nome)} registrado${campos.length === 1 ? '' : 's'}. O custo das fichas não mudou.`); A.render();
+    });
+    desenharEnvio();
   }
 
   function mostrarImpacto(el, r) {

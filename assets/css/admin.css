@@ -111,3 +111,9 @@ body { background: var(--fundo); color: var(--tinta); font-family: var(--fonte);
 .adm-atual { font-size: .66rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--azul-800); background: #E4ECF8; border-radius: 999px; padding: .05rem .4rem; margin-left: .25rem; vertical-align: middle; }
 .adm-planos.q4 { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 @media (max-width: 520px) { .adm-planos.q4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Cópia de segurança */
+.adm-backup { display: flex; gap: 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; background: #FFF4DC; border: 1px solid #F2D79A; border-radius: var(--raio-sm); padding: .8rem 1rem; margin-bottom: 1rem; }
+.adm-backup > div { display: flex; flex-direction: column; gap: .2rem; max-width: 70ch; }
+.adm-backup b { color: #6B4600; }
+.adm-backup-ok { margin: 0 0 .7rem; }
