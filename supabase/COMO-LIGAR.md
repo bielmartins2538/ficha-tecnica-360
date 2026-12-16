@@ -14,8 +14,8 @@ Leva uns 15 minutos para ligar.
 
 ## 3. Endereços do site
 **Authentication › URL Configuration**:
-- **Site URL:** `https://bielmartins2538.github.io/ficha-tecnica-360/conta.html`
-- **Redirect URLs:** adicione `https://bielmartins2538.github.io/ficha-tecnica-360/conta.html` e, para testar no PC, `http://localhost:5360/conta.html`
+- **Site URL:** `https://bielmartins2538.github.io/gestao-ab/conta.html`
+- **Redirect URLs:** adicione `https://bielmartins2538.github.io/gestao-ab/conta.html` e, para testar no PC, `http://localhost:5360/conta.html`
 
 Em **Authentication › Sign In / Providers › Email**, deixe **Confirm email** ligado.
 
