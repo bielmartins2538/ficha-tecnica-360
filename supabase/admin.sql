@@ -281,6 +281,19 @@ begin
   delete from auth.users where id = p_cliente;
 end; $$;
 
+-- ---------- O cliente vê o próprio plano (só o dele; anotações e telefone ficam de fora) ----------
+create or replace function public.minha_assinatura()
+returns table (plano text, valor numeric, vence_em date, cancelado boolean, ultimo_pagamento date)
+language sql stable security definer set search_path = '' as $$
+  select coalesce(a.plano, 'Grátis (teste)'), a.valor::numeric, a.vence_em, coalesce(a.cancelado, false),
+         (select max(p.pago_em) from public.pagamentos p where p.user_id = x.uid)
+  from (select (select auth.uid()) as uid) x
+  left join public.assinaturas a on a.user_id = x.uid
+  where x.uid is not null;
+$$;
+revoke all on function public.minha_assinatura() from public, anon;
+grant execute on function public.minha_assinatura() to authenticated;
+
 -- ---------- Permissões das funções ----------
 do $$
 declare f text;

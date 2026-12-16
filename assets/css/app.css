@@ -303,3 +303,14 @@
 
 /* carregando dados da conta */
 .carregando { min-height: 60vh; display: grid; place-items: center; color: var(--tinta-3); font-weight: 600; }
+
+/* Plano da conta */
+.plano-chip { display: inline-flex; align-items: center; gap: .4rem; border-radius: 999px; padding: .3rem .75rem; font-size: .82rem; font-weight: 700; text-decoration: none; min-height: 32px; border: 1px solid transparent; white-space: nowrap; }
+.plano-chip .pt { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.plano-ok { background: #E8F6EE; color: #17663A; border-color: #BFE3CC; }
+.plano-gratis { background: #EEF3FB; color: var(--azul-800); border-color: #CFDCF0; }
+.plano-atencao { background: #FFF4DC; color: #8A5A00; border-color: #F2D79A; }
+.plano-ruim { background: #FDECEA; color: #A3261B; border-color: #F2C4BF; }
+.plano-nv { background: #F0F0EF; color: var(--tinta-2); border-color: var(--linha); }
+.plano-linha { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .7rem; margin: .2rem 0 .7rem; }
+@media (max-width: 760px) { .barra-topo .plano-chip { order: 5; } }

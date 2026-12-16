@@ -76,3 +76,35 @@ body { background: var(--fundo); color: var(--tinta); font-family: var(--fonte);
 .adm-toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--azul-900); color: #fff; padding: .7rem 1.1rem; border-radius: 12px; box-shadow: var(--sombra-forte); font-weight: 600; font-size: .92rem; z-index: 50; max-width: calc(100vw - 2rem); }
 .adm-toast.erro { background: var(--ruim); }
 .adm-toast[hidden] { display: none; }
+
+/* Cobrança */
+.adm-situacao { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; align-items: center; background: var(--fundo); border-radius: var(--raio-sm); padding: .8rem 1rem; }
+.adm-situacao > div { display: flex; flex-direction: column; gap: .15rem; font-size: .92rem; }
+.adm-situacao .rot, .adm-planos .rot { font-size: .72rem; font-weight: 700; color: var(--tinta-3); text-transform: uppercase; letter-spacing: .04em; }
+.adm-situacao .btn { margin-left: auto; }
+.adm-planos { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .5rem; }
+.adm-planos legend { padding: 0; margin-bottom: .4rem; }
+.adm-plano { position: relative; display: block; cursor: pointer; }
+.adm-plano input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.adm-plano > span { display: flex; flex-direction: column; gap: .1rem; border: 2px solid var(--linha); border-radius: var(--raio-sm); padding: .65rem .8rem; background: #fff; transition: border-color .15s, background-color .15s; }
+.adm-plano .sub { font-size: .8rem; color: var(--tinta-3); }
+.adm-plano input:checked + span { border-color: var(--ouro); background: #FFF9EB; }
+.adm-plano input:focus-visible + span { outline: 3px solid var(--azul-200); outline-offset: 2px; }
+.adm-previa { margin: 0; font-size: .9rem; background: #F1F6FD; border-left: 3px solid var(--azul-200); padding: .55rem .8rem; border-radius: 6px; }
+.adm-previa:empty { display: none; }
+.adm-liberado { border: 1px solid #BFE3CC; background: #F3FBF6; border-radius: var(--raio-sm); padding: .9rem 1rem; margin-bottom: 1rem; }
+.adm-liberado-cab { display: flex; gap: .7rem; align-items: flex-start; margin-bottom: .6rem; }
+.adm-liberado-cab > div { flex: 1; }
+.adm-liberado .ok-ic { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--ok); color: #fff; display: grid; place-items: center; font-weight: 800; }
+.adm-liberado textarea { resize: vertical; min-height: 7.5rem; font-size: .9rem; line-height: 1.45; }
+.adm-manual > summary { cursor: pointer; list-style: none; display: flex; flex-direction: column; gap: .15rem; }
+.adm-manual > summary::-webkit-details-marker { display: none; }
+.adm-manual > summary h3 { margin: 0; }
+.adm-manual > summary h3::before { content: '▸ '; color: var(--tinta-3); }
+.adm-manual[open] > summary h3::before { content: '▾ '; }
+.adm-situacao > div > .selo { align-self: flex-start; }
+@media (max-width: 520px) {
+  .adm-planos { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+  .adm-plano > span { padding: .5rem .55rem; }
+  .adm-plano .sub { font-size: .72rem; }
+}

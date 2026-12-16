@@ -131,7 +131,34 @@
 
   /* ---------- conta e nuvem ---------- */
   const N = FT.nuvem;
-  let ehAdmin = false, avisouCheio = false;
+  let ehAdmin = false, avisouCheio = false, meuPlano = null;
+  /* Plano da conta (vem do banco: minha_assinatura). null = sem conta ou não deu para ler */
+  function infoPlano() {
+    if (!meuPlano || !N || !N.usuario) return null;
+    const p = meuPlano, nome = p.plano || 'Grátis (teste)';
+    const curto = nome.replace(/\s*\(.*\)\s*/, '').trim() || nome;
+    const dataBR = iso => { const [a, m, d] = String(iso).slice(0, 10).split('-'); return d + '/' + m + '/' + a; };
+    if (p.cancelado) return { nome, curto, cls: 'plano-nv', chip: 'Plano cancelado', det: 'A assinatura está cancelada.' };
+    if (/vital/i.test(nome)) return { nome, curto, cls: 'plano-ok', chip: 'Plano Vitalício', det: p.ultimo_pagamento ? 'Pago, sem data de vencimento.' : 'Aguardando o pagamento.' };
+    if (!p.vence_em) return { nome, curto, cls: /gr[aá]tis/i.test(nome) ? 'plano-gratis' : 'plano-ok', chip: 'Plano ' + curto, det: /gr[aá]tis/i.test(nome) ? 'Na fase de lançamento, toda conta usa o sistema completo.' : 'Sem data de vencimento cadastrada.' };
+    const [a, m, d] = p.vence_em.split('-').map(Number), h = new Date(); h.setHours(0, 0, 0, 0);
+    const dias = Math.round((new Date(a, m - 1, d) - h) / 864e5);
+    if (dias < 0) return { nome, curto, cls: 'plano-ruim', chip: curto + ' · pagamento atrasado', det: 'Venceu em ' + dataBR(p.vence_em) + '. Fale com a gente para renovar.', renovar: true };
+    if (dias <= 5) return { nome, curto, cls: 'plano-atencao', chip: curto + (dias === 0 ? ' · vence hoje' : ' · vence em ' + dias + (dias === 1 ? ' dia' : ' dias')), det: 'Vence em ' + dataBR(p.vence_em) + '.', renovar: true };
+    return { nome, curto, cls: 'plano-ok', chip: 'Plano ' + curto, det: 'Liberado até ' + dataBR(p.vence_em) + '.' };
+  }
+  function chipPlano() {
+    const i = infoPlano(); if (!i) return '';
+    return `<a class="plano-chip ${i.cls}" href="#/config" title="Seu plano: ${esc(i.det)}"><span class="pt" aria-hidden="true"></span>${esc(i.chip)}</a>`;
+  }
+  function linhaPlano() {
+    const i = infoPlano(); if (!i) return '';
+    const msg = i.renovar ? 'Olá! Quero renovar o meu plano ' + i.curto + ' do Margem no Prato. Conta: ' + N.usuario.email
+      : /gr[aá]tis/i.test(i.nome) ? 'Olá! Quero assinar um plano do Margem no Prato. Conta: ' + N.usuario.email : '';
+    const w = msg && FT.contato && FT.contato.linkWhats(msg);
+    return `<div class="plano-linha"><span class="plano-chip ${i.cls}"><span class="pt" aria-hidden="true"></span>${esc(i.chip)}</span>${aj('meuPlano')}<span class="small">${esc(i.det)}</span>
+        ${w ? `<a class="btn btn-ouro btn-sm" target="_blank" rel="noopener" href="${w}">${i.renovar ? 'Renovar pelo WhatsApp' : 'Assinar pelo WhatsApp'}</a>` : ''}<a class="btn btn-fantasma btn-sm" href="index.html#planos">Ver os planos</a></div>`;
+  }
   function statusNuvem() {
     if (!N || !N.ativo) return 'Dados salvos só neste navegador.';
     if (!N.usuario) return 'Dados só neste navegador. <a href="conta.html#criar">Criar conta grátis</a> ou <a href="conta.html#entrar">entrar</a> para salvar na nuvem.';
@@ -158,6 +185,7 @@
         <div class="ferramentas"><a class="btn btn-ouro btn-sm" href="conta.html#criar">Criar conta grátis</a><a class="btn btn-claro btn-sm" href="conta.html#entrar">Entrar</a>${botoesLocais}<button class="btn btn-perigo btn-sm" id="apagarTudo">Apagar todos os dados</button></div></section>`;
     return `<section class="card"><div class="card-titulo"><h2>Conta e nuvem</h2></div>
         <p class="small">Conta: <b>${esc(N.usuario.email)}</b> · <span id="nuvemStatus2">${esc(N.rotulo())}</span></p>
+        ${linhaPlano()}
         <p class="tiny muted">Cada mudança é salva neste aparelho e enviada para a sua conta em poucos segundos. Se dois aparelhos mudarem ao mesmo tempo, vale a última alteração enviada.</p>
         <div class="ferramentas">${botoesLocais}<button class="btn btn-claro btn-sm" id="sairConta">Sair da conta</button>${ehAdmin ? '<a class="btn btn-ouro btn-sm" href="admin.html">Abrir a administração</a>' : ''}<a class="btn btn-fantasma btn-sm" href="conta.html#nova-senha">Trocar a senha</a><button class="btn btn-perigo btn-sm" id="apagarConta">Apagar minha conta e todos os dados</button></div></section>`;
   }
@@ -175,6 +203,7 @@
       <div class="principal">
         <header class="barra-topo">
           <h1>${titulo}</h1><span class="esp"></span>${extraTopo}
+          ${chipPlano()}
           <a class="seg-chip" href="#/config" title="Tipo de cozinha">${esc(seg.emoji)} ${esc(seg.nome)}</a>
         </header>
         <main class="conteudo" id="conteudo">
@@ -389,6 +418,7 @@
       if (r === 'enviou') toast('Suas fichas foram salvas na sua conta.');
       if (r === 'limpou') toast('Conta nova: escolha o tipo de cozinha para começar.');
       try { ehAdmin = await N.souAdmin(); } catch (e) { ehAdmin = false; }
+      if (N.usuario) { try { const r = await N.rpc('minha_assinatura'); meuPlano = (Array.isArray(r) ? r[0] : r) || null; } catch (e) { meuPlano = null; } }
       if (atrasou) sync.then(v => { if (v === 'baixou') { render(); toast('Dados da sua conta carregados.'); } });
     }
     render();

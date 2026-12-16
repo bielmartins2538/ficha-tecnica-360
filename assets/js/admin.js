@@ -194,58 +194,174 @@
     });
   }
 
+  /* Soma meses como o Postgres (31/01 + 1 mês = 28/02) */
+  function somarMeses(iso, n) {
+    const [a, m, d] = iso.split('-').map(Number);
+    const ult = new Date(a, m - 1 + n + 1, 0).getDate();
+    const r = new Date(a, m - 1 + n, Math.min(d, ult));
+    return `${r.getFullYear()}-${String(r.getMonth() + 1).padStart(2, '0')}-${String(r.getDate()).padStart(2, '0')}`;
+  }
+  const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const linkApp = () => new URL('app.html', location.href).href;
+  const valorTxt = v => (v != null ? (+v).toFixed(2).replace('.', ',') : '');
+  /* Mensagem para o cliente depois do pagamento. ate = novo vencimento (null = sem vencimento) */
+  function msgLiberado({ plano, valor, pagoEm, forma, ate }) {
+    const prazo = ate ? `até ${dataBR(ate)}` : (/vital/i.test(plano) ? 'sem data de vencimento' : '');
+    return `Olá! Recebemos o seu pagamento de ${brl(valor)}${forma ? ' (' + forma + ')' : ''} em ${dataBR(pagoEm)}. ✅\n\n`
+      + `Seu acesso ao Margem no Prato está liberado no plano ${plano}${prazo ? ', ' + prazo : ''}.\n\n`
+      + `Para entrar: ${linkApp()}\n\nObrigado pela confiança!`;
+  }
+  const msgRecibo = (p, plano) => `Olá! Confirmamos o recebimento de ${brl(p.valor)} em ${dataBR(p.pago_em)}${p.forma ? ' (' + p.forma + ')' : ''}${p.referencia ? ', referente a ' + p.referencia : ''}. Plano: ${plano}.\n\nObrigado! Margem no Prato`;
+  let liberado = null; // { cliente, msg }: o último pagamento registrado, para mostrar a mensagem depois de recarregar
+
+  function caixaMensagem(c, msg, titulo, sub) {
+    return `<div class="adm-liberado" id="caixaMsg">
+        <div class="adm-liberado-cab"><span class="ok-ic" aria-hidden="true">✓</span><div><b>${titulo}</b>${sub ? `<div class="small muted">${sub}</div>` : ''}</div>
+          <button class="btn btn-fantasma btn-sm" type="button" data-fechar-msg aria-label="Fechar mensagem">✕</button></div>
+        <label class="campo"><span>Mensagem para o cliente (pode editar)</span><textarea class="input" id="txtMsg" rows="6">${esc(msg)}</textarea></label>
+        <div class="adm-acoes" style="margin-top:.6rem">
+          ${c.telefone ? `<a class="btn btn-ouro btn-sm" id="msgWhats" target="_blank" rel="noopener" href="${whats(c.telefone, msg)}">Enviar no WhatsApp</a>` : ''}
+          <button class="btn btn-claro btn-sm" type="button" id="msgCopiar">Copiar mensagem</button>
+          ${c.telefone ? '' : '<span class="tiny muted" style="align-self:center">Sem WhatsApp cadastrado: copie e envie por onde preferir.</span>'}
+        </div>
+      </div>`;
+  }
+  function ligarMensagem(c, el) {
+    const t = $('#txtMsg', el); if (!t) return;
+    const w = $('#msgWhats', el);
+    t.addEventListener('input', () => { if (w) w.href = whats(c.telefone, t.value); });
+    $('#msgCopiar', el).onclick = async () => {
+      try { await navigator.clipboard.writeText(t.value); toast('Mensagem copiada.'); }
+      catch (e) { t.select(); toast('Selecionei o texto: copie com Ctrl+C.'); }
+    };
+    $('[data-fechar-msg]', el).onclick = () => { liberado = null; $('#caixaMsg', el).remove(); };
+  }
+
   async function abaCobranca(c, el) {
     const s = status(c);
+    const atual = planoDe(c.plano);
+    const pago = PLANOS.filter(p => p[1] != null);
+    const inicial = atual && atual[1] != null ? atual : pago[0];
     const msgCobranca = c.vence_em ? (s.id === 'atrasado'
-      ? `Olá! Aqui é do Margem no Prato. A mensalidade${c.valor != null ? ' de ' + brl(c.valor) : ''} venceu em ${dataBR(c.vence_em)}. Consegue acertar? Qualquer dúvida, é só responder.`
-      : `Olá! Aqui é do Margem no Prato. Passando para lembrar que a mensalidade${c.valor != null ? ' de ' + brl(c.valor) : ''} vence em ${dataBR(c.vence_em)}.`) : '';
+      ? `Olá! Aqui é do Margem no Prato. O plano ${c.plano}${c.valor != null ? ' de ' + brl(c.valor) : ''} venceu em ${dataBR(c.vence_em)}. Consegue acertar? Qualquer dúvida, é só responder.`
+      : `Olá! Aqui é do Margem no Prato. Passando para lembrar que o plano ${c.plano}${c.valor != null ? ' de ' + brl(c.valor) : ''} vence em ${dataBR(c.vence_em)}.`) : '';
+    const situacao = vitalicio(c) ? (c.ultimo_pagamento ? 'sem vencimento' : 'aguardando o pagamento')
+      : c.vence_em ? `vence em ${dataBR(c.vence_em)}` : 'sem vencimento cadastrado';
     el.innerHTML = `
-      <form class="adm-form" id="fAss">
-        <label class="campo"><span>Plano</span><input class="input" name="plano" list="listaPlanos" value="${esc(c.plano)}" maxlength="60"><datalist id="listaPlanos">${PLANOS.map(p => `<option value="${esc(p[0])}">`).join('')}</datalist></label>
-        <label class="campo"><span>Valor mensal (R$)</span><input class="input" name="valor" inputmode="decimal" value="${c.valor != null ? (+c.valor).toFixed(2).replace('.', ',') : ''}" placeholder="0,00"></label>
-        <label class="campo"><span>Próximo vencimento</span><input class="input" type="date" name="vence" value="${c.vence_em || ''}"></label>
-        <label class="campo"><span>WhatsApp do cliente</span><input class="input" name="telefone" inputmode="tel" value="${esc(c.telefone || '')}" placeholder="(16) 99999-9999"></label>
-        <label class="campo todo"><span>Anotações</span><input class="input" name="obs" value="${esc(c.observacoes || '')}" maxlength="500" placeholder="Ex.: paga todo dia 10 por Pix"></label>
-        <label class="campo todo" style="flex-direction:row;gap:.5rem;align-items:center"><input type="checkbox" name="cancelado" ${c.cancelado ? 'checked' : ''}> <span>Assinatura cancelada</span></label>
-        <div class="todo adm-acoes" style="margin:0"><button class="btn btn-primario btn-sm" type="submit">Salvar cobrança</button>
-          ${c.telefone && msgCobranca ? `<a class="btn btn-ouro btn-sm" target="_blank" rel="noopener" href="${whats(c.telefone, msgCobranca)}">${s.id === 'atrasado' ? 'Cobrar no WhatsApp' : 'Lembrar no WhatsApp'}</a>` : ''}</div>
-      </form>
+      ${liberado && liberado.cliente === c.user_id ? caixaMensagem(c, liberado.msg, 'Pagamento registrado e acesso liberado', 'Agora avise o cliente:') : ''}
+      <div class="adm-situacao">
+        <div><span class="rot">Plano atual</span><span><b>${esc(c.plano || 'Grátis (teste)')}</b>${c.valor != null ? ` · ${brl(c.valor)}` : ''}</span></div>
+        <div><span class="rot">Situação</span>${selo(c)} <span class="small muted">${esc(situacao)}</span></div>
+        <div><span class="rot">Último pagamento</span><b>${c.ultimo_pagamento ? dataBR(c.ultimo_pagamento) : '—'}</b></div>
+        ${c.telefone && msgCobranca && s.id !== 'emdia' ? `<a class="btn btn-claro btn-sm" target="_blank" rel="noopener" href="${whats(c.telefone, msgCobranca)}">${s.id === 'atrasado' ? 'Cobrar no WhatsApp' : 'Lembrar no WhatsApp'}</a>` : ''}
+      </div>
+
       <div class="adm-secao"><h3>Registrar pagamento</h3>
         <form class="adm-form" id="fPag">
-          <label class="campo"><span>Valor (R$)</span><input class="input" name="valor" inputmode="decimal" required value="${c.valor != null ? (+c.valor).toFixed(2).replace('.', ',') : ''}"></label>
+          <fieldset class="todo adm-planos"><legend class="rot">Plano pago</legend>
+            ${pago.map(p => `<label class="adm-plano"><input type="radio" name="plano" value="${esc(p[0])}" ${p === inicial ? 'checked' : ''}><span><b>${esc(p[0])}</b><span class="sub">${brl(p[1])}${p[2] === 1 ? ' por mês' : p[2] === 12 ? ' por ano' : ' uma vez'}</span></span></label>`).join('')}
+          </fieldset>
+          <label class="campo"><span>Valor recebido (R$)</span><input class="input" name="valor" inputmode="decimal" required value="${valorTxt(inicial[1])}"></label>
           <label class="campo"><span>Data do pagamento</span><input class="input" type="date" name="data" required value="${hojeISO()}"></label>
           <label class="campo"><span>Forma</span><select class="input" name="forma"><option>Pix</option><option>Dinheiro</option><option>Cartão</option><option>Boleto</option><option>Transferência</option><option>Outro</option></select></label>
-          <label class="campo"><span>Meses pagos</span><input class="input" type="number" name="meses" min="0" max="24" value="${planoDe(c.plano) ? planoDe(c.plano)[2] : 1}"></label>
-          <label class="campo todo"><span>Referência (opcional)</span><input class="input" name="ref" maxlength="120" placeholder="Ex.: dezembro/2026"></label>
-          <div class="todo"><button class="btn btn-ouro btn-sm" type="submit">Registrar pagamento</button> <span class="tiny muted">O vencimento avança pelos meses pagos.</span></div>
+          <label class="campo"><span>Libera por (meses)</span><input class="input" type="number" name="meses" min="0" max="24" value="${inicial[2]}"></label>
+          <label class="campo"><span>WhatsApp do cliente</span><input class="input" name="telefone" inputmode="tel" value="${esc(c.telefone || '')}" placeholder="(16) 99999-9999"></label>
+          <label class="campo"><span>Referência</span><input class="input" name="ref" maxlength="120"></label>
+          <p class="todo adm-previa" id="previa" aria-live="polite"></p>
+          <div class="todo"><button class="btn btn-ouro" type="submit">Registrar pagamento e liberar</button></div>
         </form>
       </div>
-      <div class="adm-secao"><h3>Pagamentos</h3><div id="pags"><p class="muted">Carregando…</p></div></div>`;
+
+      <div class="adm-secao"><h3>Pagamentos</h3><div id="pags"><p class="muted">Carregando…</p></div></div>
+
+      <details class="adm-secao adm-manual"><summary><h3>Editar a cobrança à mão</h3><span class="small muted">Para trocar de plano sem pagamento, mudar o vencimento, cancelar ou anotar algo.</span></summary>
+        <form class="adm-form" id="fAss" style="margin-top:.8rem">
+          <label class="campo"><span>Plano</span><input class="input" name="plano" list="listaPlanos" value="${esc(c.plano)}" maxlength="60"><datalist id="listaPlanos">${PLANOS.map(p => `<option value="${esc(p[0])}">`).join('')}</datalist></label>
+          <label class="campo"><span>Valor do plano (R$)</span><input class="input" name="valor" inputmode="decimal" value="${valorTxt(c.valor)}" placeholder="0,00"></label>
+          <label class="campo"><span>Próximo vencimento</span><input class="input" type="date" name="vence" value="${c.vence_em || ''}"></label>
+          <label class="campo"><span>WhatsApp do cliente</span><input class="input" name="telefone" inputmode="tel" value="${esc(c.telefone || '')}" placeholder="(16) 99999-9999"></label>
+          <label class="campo todo"><span>Anotações (o cliente não vê)</span><input class="input" name="obs" value="${esc(c.observacoes || '')}" maxlength="500" placeholder="Ex.: paga todo dia 10 por Pix"></label>
+          <label class="campo todo" style="flex-direction:row;gap:.5rem;align-items:center"><input type="checkbox" name="cancelado" ${c.cancelado ? 'checked' : ''}> <span>Assinatura cancelada</span></label>
+          <div class="todo"><button class="btn btn-primario btn-sm" type="submit">Salvar cobrança</button></div>
+        </form>
+      </details>`;
+    ligarMensagem(c, el);
     const num = v => { const t = String(v || '').trim(); if (!t) return null; const n = +t.replace(/\./g, '').replace(',', '.'); return isFinite(n) ? n : NaN; };
-    $('#fAss', el).plano.addEventListener('change', e => { const p = planoDe(e.target.value); if (p) { const f = e.target.form; f.valor.value = p[1] != null ? p[1].toFixed(2).replace('.', ',') : ''; if (!p[2]) f.vence.value = ''; } });
-    $('#fAss', el).onsubmit = e => {
-      e.preventDefault(); const f = e.target; const valor = num(f.valor.value);
-      if (Number.isNaN(valor) || valor < 0) { toast('Confira o valor mensal.', true); return; }
+
+    /* ---- Registrar pagamento ---- */
+    const f = $('#fPag', el);
+    let refManual = false;
+    const plano = () => planoDe((f.querySelector('[name=plano]:checked') || {}).value);
+    const refAuto = () => {
+      const p = plano(), d = f.data.value; if (!p || !d) return '';
+      const [a, m] = d.split('-').map(Number), meses = Math.max(0, +f.meses.value || 0);
+      if (!meses) return p[0];
+      if (meses === 1) return `${p[0]} · ${MESES[m - 1]}/${a}`;
+      return `${p[0]} · ${meses} meses a partir de ${dataBR(d)}`;
+    };
+    /* Mesma conta do banco: o vencimento avança a partir dele, ou da data do pagamento se já passou */
+    const novoVence = () => {
+      const meses = Math.max(0, +f.meses.value || 0), d = f.data.value;
+      if (!meses || !d) return vitalicio({ plano: plano() && plano()[0] }) ? null : (c.vence_em || null);
+      return somarMeses(!c.vence_em || c.vence_em < d ? d : c.vence_em, meses);
+    };
+    const previa = () => {
+      if (!refManual) f.ref.value = refAuto();
+      const p = plano(), ate = novoVence(), v = num(f.valor.value);
+      const prazo = ate ? `acesso liberado até <b>${dataBR(ate)}</b>` : (p && /vital/i.test(p[0]) ? 'acesso liberado <b>sem vencimento</b>' : 'o vencimento não muda');
+      const base = ate && c.vence_em && c.vence_em >= f.data.value && +f.meses.value > 0 ? ` <span class="muted">(soma ${f.meses.value} ${+f.meses.value === 1 ? 'mês' : 'meses'} ao vencimento atual, ${dataBR(c.vence_em)})</span>` : '';
+      $('#previa', el).innerHTML = p ? `Ao registrar: <b>${brl(v)}</b> no plano <b>${esc(p[0])}</b>, ${prazo}.${base}` : '';
+    };
+    f.addEventListener('change', e => {
+      if (e.target.name === 'plano') { const p = plano(); if (p) { f.valor.value = valorTxt(p[1]); f.meses.value = p[2]; } }
+      previa();
+    });
+    f.addEventListener('input', e => { if (e.target.name === 'ref') refManual = !!e.target.value.trim(); else previa(); });
+    previa();
+    f.onsubmit = e => {
+      e.preventDefault();
+      const p = plano(), valor = num(f.valor.value), meses = Math.max(0, +f.meses.value || 0);
+      if (!p) { toast('Escolha o plano.', true); return; }
+      if (valor == null || Number.isNaN(valor) || valor < 0) { toast('Digite o valor recebido.', true); f.valor.focus(); return; }
+      if (!f.data.value) { toast('Escolha a data do pagamento.', true); f.data.focus(); return; }
       agir(f.querySelector('[type=submit]'), async () => {
-        await N.rpc('admin_salvar_assinatura', { p_cliente: c.user_id, p_plano: f.plano.value, p_valor: valor, p_vence: f.vence.value || null, p_telefone: f.telefone.value, p_observacoes: f.obs.value, p_cancelado: f.cancelado.checked });
+        const ehVital = /vital/i.test(p[0]);
+        /* 1) plano, valor e WhatsApp do cliente; reativa se estava cancelada */
+        await N.rpc('admin_salvar_assinatura', { p_cliente: c.user_id, p_plano: p[0], p_valor: p[1], p_vence: ehVital ? null : (c.vence_em || null), p_telefone: f.telefone.value, p_observacoes: c.observacoes || '', p_cancelado: false });
+        /* 2) o pagamento, que empurra o vencimento */
+        const novo = await N.rpc('admin_registrar_pagamento', { p_cliente: c.user_id, p_valor: valor, p_pago_em: f.data.value, p_forma: f.forma.value, p_referencia: f.ref.value, p_meses: ehVital ? 0 : meses });
+        liberado = { cliente: c.user_id, msg: msgLiberado({ plano: p[0], valor, pagoEm: f.data.value, forma: f.forma.value, ate: ehVital ? null : novo }) };
+        await recarregarCliente();
+        toast(`Pagamento de ${brl(valor)} registrado.${!ehVital && novo ? ' Liberado até ' + dataBR(novo) + '.' : ''}`);
+      });
+    };
+
+    /* ---- Editar à mão ---- */
+    const fa = $('#fAss', el);
+    fa.plano.addEventListener('change', e => { const p = planoDe(e.target.value); if (p) { fa.valor.value = valorTxt(p[1]); if (!p[2]) fa.vence.value = ''; } });
+    fa.onsubmit = e => {
+      e.preventDefault(); const valor = num(fa.valor.value);
+      if (Number.isNaN(valor) || valor < 0) { toast('Confira o valor do plano.', true); return; }
+      agir(fa.querySelector('[type=submit]'), async () => {
+        await N.rpc('admin_salvar_assinatura', { p_cliente: c.user_id, p_plano: fa.plano.value, p_valor: valor, p_vence: fa.vence.value || null, p_telefone: fa.telefone.value, p_observacoes: fa.obs.value, p_cancelado: fa.cancelado.checked });
         await recarregarCliente();
       }, 'Cobrança salva.');
     };
-    $('#fPag', el).onsubmit = e => {
-      e.preventDefault(); const f = e.target; const valor = num(f.valor.value);
-      if (valor == null || Number.isNaN(valor) || valor < 0) { toast('Digite o valor pago.', true); f.valor.focus(); return; }
-      agir(f.querySelector('[type=submit]'), async () => {
-        const novo = await N.rpc('admin_registrar_pagamento', { p_cliente: c.user_id, p_valor: valor, p_pago_em: f.data.value, p_forma: f.forma.value, p_referencia: f.ref.value, p_meses: +f.meses.value || 0 });
-        await recarregarCliente();
-        toast(`Pagamento de ${brl(valor)} registrado.${novo ? ' Novo vencimento: ' + dataBR(novo) + '.' : ''}`);
-      });
-    };
+
+    /* ---- Lista de pagamentos ---- */
     try {
       const pags = await N.rpc('admin_pagamentos', { p_cliente: c.user_id });
       if (!el.isConnected) return;
-      $('#pags', el).innerHTML = pags.length ? `<ul class="adm-lista">${pags.map(p => `<li><span><b>${brl(p.valor)}</b> · ${dataBR(p.pago_em)}${p.forma ? ' · ' + esc(p.forma) : ''}${p.referencia ? `<br><span class="sub">${esc(p.referencia)}</span>` : ''}</span><button class="btn btn-fantasma btn-sm" data-apagar-pag="${p.id}" data-valor="${p.valor}">Apagar</button></li>`).join('')}</ul>` : '<p class="muted">Nenhum pagamento registrado.</p>';
+      $('#pags', el).innerHTML = pags.length ? `<ul class="adm-lista">${pags.map((p, i) => `<li><span><b>${brl(p.valor)}</b> · ${dataBR(p.pago_em)}${p.forma ? ' · ' + esc(p.forma) : ''}${p.referencia ? `<br><span class="sub">${esc(p.referencia)}</span>` : ''}</span>
+          <span class="adm-acoes" style="margin:0"><button class="btn btn-claro btn-sm" data-recibo="${i}">Recibo</button><button class="btn btn-fantasma btn-sm" data-apagar-pag="${p.id}" data-valor="${p.valor}">Apagar</button></span></li>`).join('')}</ul>` : '<p class="muted">Nenhum pagamento registrado.</p>';
+      el.querySelectorAll('[data-recibo]').forEach(b => b.onclick = () => {
+        const p = pags[+b.dataset.recibo];
+        const velha = $('#caixaMsg', el); if (velha) velha.remove();
+        el.insertAdjacentHTML('afterbegin', caixaMensagem(c, msgRecibo(p, c.plano || 'Grátis (teste)'), `Recibo de ${brl(p.valor)} · ${dataBR(p.pago_em)}`, 'Mensagem de confirmação para mandar ao cliente:'));
+        ligarMensagem(c, el); el.scrollTop = 0;
+      });
       el.querySelectorAll('[data-apagar-pag]').forEach(b => b.onclick = async () => {
-        if (!(await confirmar({ titulo: 'Apagar pagamento?', texto: `O pagamento de <b>${brl(b.dataset.valor)}</b> sai da lista. O vencimento não muda sozinho: ajuste em "Próximo vencimento" se precisar.`, botao: 'Apagar pagamento', perigo: true }))) return;
+        if (!(await confirmar({ titulo: 'Apagar pagamento?', texto: `O pagamento de <b>${brl(b.dataset.valor)}</b> sai da lista. O vencimento não muda sozinho: ajuste em "Editar a cobrança à mão" se precisar.`, botao: 'Apagar pagamento', perigo: true }))) return;
         agir(b, async () => { await N.rpc('admin_apagar_pagamento', { p_id: +b.dataset.apagarPag }); await recarregarCliente(); }, 'Pagamento apagado.');
       });
     } catch (e) { if (el.isConnected) $('#pags', el).innerHTML = `<p class="muted">${esc(e.message)}</p>`; }

@@ -198,6 +198,7 @@
     itensPedido: { t: 'Itens por pedido (média)', h: () => `<p>Quantos itens vêm num pedido de delivery, em média.</p><p>Frete de cada item = frete absorvido ÷ itens por pedido. Combos recebem o frete inteiro, porque são um pedido.</p>` },
     despesasPct: { t: 'Despesas fixas (% da venda)', h: () => `<p>Quanto das suas vendas vai para despesas fixas (aluguel, salários, contas).</p><p><b>Conta:</b> despesas fixas do mês ÷ faturamento do mês. A tela <a href="#/despesas">Despesas</a> calcula esse número com os seus gastos e oferece um botão para usar o resultado.</p>` },
     mixConfig: { t: 'Parte do faturamento no delivery', h: () => `<p>Que parte do que você vende vem do delivery. Usado para juntar a margem do salão e a do delivery no ponto de equilíbrio.</p>` },
+    meuPlano: { t: 'Seu plano', h: () => `<p>O plano da sua conta, como está cadastrado com a gente: Grátis, Mensal, Anual ou Vitalício.</p><p><b>De onde vem:</b> quando você paga, nós registramos o pagamento e o acesso fica liberado até a data mostrada. O plano Vitalício não vence.</p><p>Se a data estiver perto, use <b>Renovar pelo WhatsApp</b>. Se o plano aparecer errado depois de pagar, fale com a gente pelo mesmo botão.</p>` },
     tipoCozinha: { t: 'Tipo de cozinha', h: () => `<p>Define quais exemplos o app oferece (insumos, fichas e combos parecidos com o seu cardápio).</p><p>Trocar o tipo não apaga nada. Para carregar os exemplos do tipo novo, use "Carregar exemplos deste tipo".</p>` }
   };
 })();
