@@ -1,4 +1,4 @@
-/* Margem no Prato · Dados de contato (o único lugar para editar)
+/* Gestão A & B · Dados de contato (o único lugar para editar)
  * whatsapp: número com DDD, só dígitos (ex.: 11912345678). Vazio = botões de WhatsApp escondidos.
  * email: e-mail de atendimento. responsavel: nome ou razão social que responde pelos dados (LGPD).
  */
@@ -9,7 +9,7 @@
     email: 'bielmartins2538@gmail.com',
     responsavel: 'Gabriel Antônio Martins',
     documento: '', // CPF ou CNPJ, se quiser mostrar na política de privacidade
-    mensagem: 'Olá! Vi o site do Margem no Prato e quero saber mais.'
+    mensagem: 'Olá! Vi o site da Gestão A & B e quero saber mais.'
   };
 
   const digitos = String(CONTATO.whatsapp).replace(/\D/g, '');
@@ -33,7 +33,7 @@
       if (el.tagName === 'A' && el.dataset.contato === 'email') { if (v) el.href = 'mailto:' + v; }
       if (v) { el.textContent = v; el.classList.remove('pendente'); }
     });
-    root.querySelectorAll('[data-contato-mail]').forEach(a => { if (CONTATO.email) a.href = 'mailto:' + CONTATO.email + '?subject=' + encodeURIComponent('Margem no Prato'); });
+    root.querySelectorAll('[data-contato-mail]').forEach(a => { if (CONTATO.email) a.href = 'mailto:' + CONTATO.email + '?subject=' + encodeURIComponent('Gestão A & B'); });
     root.querySelectorAll('[data-se-contato]').forEach(el => {
       const k = el.dataset.seContato;
       el.hidden = !(k === 'whatsapp' ? numero : k === 'algum' ? (numero || CONTATO.email) : valores[k]);

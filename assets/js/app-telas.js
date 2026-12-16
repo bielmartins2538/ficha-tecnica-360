@@ -1,4 +1,4 @@
-/* Margem no Prato · Telas: Painel, Fichas técnicas, Cardápio e Combos */
+/* Gestão A & B · Telas: Painel, Fichas técnicas, Cardápio e Combos */
 (function () {
   const { fmt, calc, store } = FT;
   const A = FT.app;

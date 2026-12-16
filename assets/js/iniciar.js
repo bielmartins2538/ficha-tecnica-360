@@ -1,2 +1,2 @@
-/* Margem no Prato · liga o app depois que todos os scripts carregaram */
+/* Gestão A & B · liga o app depois que todos os scripts carregaram */
 FT.app.iniciar();

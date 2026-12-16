@@ -1,4 +1,4 @@
-/* Margem no Prato · Telas: Compras, Despesas, Nutrição e Relatórios */
+/* Gestão A & B · Telas: Compras, Despesas, Nutrição e Relatórios */
 (function () {
   const { fmt, calc, store } = FT;
   const A = FT.app;

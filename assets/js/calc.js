@@ -1,4 +1,4 @@
-/* Margem no Prato · Fórmulas compartilhadas pelo site e pelo app.
+/* Gestão A & B · Fórmulas compartilhadas pelo site e pelo app.
  * Todas as contas ficam aqui, para que a demonstração do site e o app usem o mesmo cálculo.
  */
 (function () {

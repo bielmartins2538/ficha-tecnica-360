@@ -1,4 +1,4 @@
-# Margem no Prato · protótipo
+# Gestão A & B · protótipo
 
 Site público + app web para donos de restaurantes, bares e delivery saberem quanto sobra em cada prato.
 HTML, CSS e JavaScript puros, sem dependências nem etapa de build. Interface em português do Brasil, valores em R$.

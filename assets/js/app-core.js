@@ -1,4 +1,4 @@
-/* Margem no Prato · Núcleo do app: navegação, layout, componentes, boas-vindas e configurações */
+/* Gestão A & B · Núcleo do app: navegação, layout, componentes, boas-vindas e configurações */
 (function () {
   const { fmt, store } = FT;
   const $ = (s, el = document) => el.querySelector(s);
@@ -153,8 +153,8 @@
   }
   function linhaPlano() {
     const i = infoPlano(); if (!i) return '';
-    const msg = i.renovar ? 'Olá! Quero renovar o meu plano ' + i.curto + ' do Margem no Prato. Conta: ' + N.usuario.email
-      : /gr[aá]tis/i.test(i.nome) ? 'Olá! Quero assinar um plano do Margem no Prato. Conta: ' + N.usuario.email : '';
+    const msg = i.renovar ? 'Olá! Quero renovar o meu plano ' + i.curto + ' da Gestão A & B. Conta: ' + N.usuario.email
+      : /gr[aá]tis/i.test(i.nome) ? 'Olá! Quero assinar um plano da Gestão A & B. Conta: ' + N.usuario.email : '';
     const w = msg && FT.contato && FT.contato.linkWhats(msg);
     return `<div class="plano-linha"><span class="plano-chip ${i.cls}"><span class="pt" aria-hidden="true"></span>${esc(i.chip)}</span>${aj('meuPlano')}<span class="small">${esc(i.det)}</span>
         ${w ? `<a class="btn btn-ouro btn-sm" target="_blank" rel="noopener" href="${w}">${i.renovar ? 'Renovar pelo WhatsApp' : 'Assinar pelo WhatsApp'}</a>` : ''}<a class="btn btn-fantasma btn-sm" href="index.html#planos">Ver os planos</a></div>`;
@@ -196,7 +196,7 @@
     const item = ([id, ic, nome]) => `<li><a href="#/${id}" class="${atual === id ? 'ativo' : ''}" ${atual === id ? 'aria-current="page"' : ''}><span class="ic" aria-hidden="true">${ic}</span>${nome}${id === 'compras' && alertasN ? `<span class="cont" aria-label="${alertasN} alertas">${alertasN}</span>` : ''}</a></li>`;
     return `<div class="app">
       <aside class="lateral" aria-label="Menu principal">
-        <a class="logo" href="index.html"><span class="logo-marca"><span></span></span>Margem <b>no Prato</b></a>
+        <a class="logo" href="index.html"><span class="logo-marca"><span></span></span>Gestão <b>A&nbsp;&amp;&nbsp;B</b></a>
         <nav><ul class="menu">${MENU.map(item).join('')}</ul></nav>
         <div class="lateral-rodape"><span id="nuvemStatus">${statusNuvem()}</span><br><a href="index.html">Voltar ao site</a> · <a href="privacidade.html">Privacidade</a> · <a href="termos.html">Termos</a></div>
       </aside>
@@ -284,7 +284,7 @@
     const t = def(params) || {};
     $('#raiz').innerHTML = layout(telas[tela] ? tela : 'painel', t.titulo || '', t.topo || '');
     $('#tela').innerHTML = t.html || '';
-    document.title = (t.titulo ? t.titulo.replace(/<[^>]+>/g, '').replace('←', '').trim() + ' · ' : '') + 'Margem no Prato';
+    document.title = (t.titulo ? t.titulo.replace(/<[^>]+>/g, '').replace('←', '').trim() + ' · ' : '') + 'Gestão A & B';
     if (t.montar) t.montar($('#tela'), params);
     if (!t.manterScroll) window.scrollTo(0, 0);
   }
@@ -303,7 +303,7 @@
   function boasVindas() {
     let escolhido = 'sushi';
     $('#raiz').innerHTML = `<div class="boas-vindas"><div class="card">
-      <a class="logo" href="index.html"><span class="logo-marca"><span></span></span>Margem <b>no Prato</b></a>
+      <a class="logo" href="index.html"><span class="logo-marca"><span></span></span>Gestão <b>A&nbsp;&amp;&nbsp;B</b></a>
       <h1 style="margin-top:1.2rem;font-size:clamp(1.5rem,3vw,2rem)">Qual é o seu tipo de cozinha?</h1>
       <p class="muted">O app abre com insumos, fichas, compras e um combo de <b>demonstração</b> parecidos com o seu cardápio. Depois você edita, apaga ou começa do zero.</p>
       <div class="seg-grid" role="group" aria-label="Tipos de cozinha">

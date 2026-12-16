@@ -1,4 +1,4 @@
-/* Margem no Prato · Segmentos e kits de DEMONSTRAÇÃO.
+/* Gestão A & B · Segmentos e kits de DEMONSTRAÇÃO.
  * Todos os preços, fornecedores, compras e despesas abaixo são fictícios,
  * servem só para mostrar o sistema funcionando e aparecem marcados como "demonstração".
  */
